@@ -1,0 +1,650 @@
+import 'package:flutter/material.dart';
+import '../models/vanet_data.dart';
+import '../state/vanet_controller.dart';
+import '../theme/vanet_theme.dart';
+import '../widgets/satellite_map_view.dart';
+import 'alert_details_screen.dart';
+
+class MapScreen extends StatelessWidget {
+  const MapScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenAlertsTab,
+    required this.onOpenConnectTab,
+    required this.onNavigateTab,
+  });
+
+  final VanetController controller;
+  final VoidCallback onOpenAlertsTab;
+  final VoidCallback onOpenConnectTab;
+  final ValueChanged<int> onNavigateTab;
+
+  void _openAlertDetails(BuildContext context) {
+    if (controller.activeAlert == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AlertDetailsScreen(
+          controller: controller,
+          onSelectTab: onNavigateTab,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final alert = controller.activeAlert;
+        final vehicle = controller.selectedVehicle;
+        final unread = controller.unreadAlertCount;
+        final peerCount = controller.vehicles.length - 1;
+
+        return Scaffold(
+          appBar: AppBar(
+            titleSpacing: 16,
+            title: Row(
+              children: [
+                const Icon(Icons.verified_user_rounded, size: 22),
+                const SizedBox(width: 8),
+                const Text(
+                  'VANET Secure',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: controller.firebaseReady
+                        ? VanetColors.successGreen.withValues(alpha: 0.25)
+                        : Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    controller.firebaseReady ? 'CLOUD LIVE' : 'LOCAL',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF86EFAC),
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: onOpenAlertsTab,
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.notifications_none_rounded),
+                ),
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              // Monitoring status strip
+              Container(
+                width: double.infinity,
+                color: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: controller.toggleMonitoring,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: controller.isMonitoring
+                                  ? VanetColors.successGreen
+                                  : VanetColors.warningAmber,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            controller.isMonitoring
+                                ? 'Monitoring active'
+                                : 'Monitoring paused',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: controller.isMonitoring
+                                  ? VanetColors.successGreen
+                                  : VanetColors.warningOrange,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: controller.toggleMapStyle,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: VanetColors.softBlueBg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              controller.satelliteView
+                                  ? Icons.satellite_alt_rounded
+                                  : Icons.map_rounded,
+                              size: 13,
+                              color: VanetColors.navyBar,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              controller.satelliteView
+                                  ? 'Satellite • ${peerCount == 0 ? "Only You" : "$peerCount peers"}'
+                                  : 'Street • ${peerCount == 0 ? "Only You" : "$peerCount peers"}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: VanetColors.navyBar,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Real Map + Active Vehicle Chip + Real Communication / Alert Sheet
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: SatelliteMapView(
+                        center: controller.mapCenter,
+                        primaryRoute: controller.primaryRoute,
+                        secondaryRoute: controller.secondaryRoute,
+                        userGpsLocation: controller.userGpsLocation,
+                        vehicles: controller.vehicles,
+                        alertPin: alert?.pinLatLng,
+                        isSatellite: controller.satelliteView,
+                        useGoogleMaps: controller.useGoogleMaps,
+                        trafficEnabled: controller.trafficLayerEnabled,
+                        zoom: controller.zoomLevel,
+                        selectedVehicleIndex: controller.selectedVehicleIndex,
+                        followSelected: controller.followSelectedVehicle,
+                        showVehicles: true,
+                        showV2VLinks: true,
+                        showMapControls: true,
+                        controlsBottomOffset: 200,
+                        onVehicleTap: (i) =>
+                            controller.selectVehicle(i, openInspector: true),
+                        onAlertTap: () => _openAlertDetails(context),
+                        onToggleLayer: controller.toggleMapStyle,
+                        onLocatePressed: controller.refreshRealLocation,
+                      ),
+                    ),
+
+                    // Top-left Live GPS / Selected Vehicle Pill
+                    Positioned(
+                      left: 12,
+                      top: 12,
+                      child: GestureDetector(
+                        onTap: () => controller.selectVehicle(
+                          controller.selectedVehicleIndex,
+                          openInspector: !controller.showVehicleInspector,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.16),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.directions_car_filled_rounded,
+                                size: 16,
+                                color: vehicle.isSelf
+                                    ? VanetColors.primaryBlue
+                                    : VanetColors.successGreen,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                controller.locatingGps
+                                    ? 'Locating real GPS...'
+                                    : '${vehicle.isSelf ? "You" : vehicle.name} • ${vehicle.speedKmh} km/h',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: VanetColors.textDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Bottom Sheet: Vehicle Telemetry / Confirmed Alert / Real Connect CTA
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: controller.showVehicleInspector
+                          ? _buildVehicleInspectorSheet(context, vehicle)
+                          : (alert != null
+                              ? _buildAlertSheet(context, alert)
+                              : _buildReadyToConnectSheet(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildReadyToConnectSheet(BuildContext context) {
+    final acceptedPeers = controller.connections
+        .where((c) => c.status == 'accepted')
+        .toList();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 12,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: VanetColors.softBlueBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.wifi_tethering_rounded,
+                  color: VanetColors.primaryBlue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      acceptedPeers.isEmpty
+                          ? 'No Connected Vehicles Yet'
+                          : '${acceptedPeers.length} Connected Vehicle(s)',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      controller.currentAreaLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: VanetColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (acceptedPeers.isEmpty)
+            ElevatedButton.icon(
+              onPressed: onOpenConnectTab,
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
+              label: const Text('Connect Gmail & Ask Traffic'),
+            )
+          else
+            ElevatedButton.icon(
+              onPressed: () async {
+                final peer = acceptedPeers.first;
+                await controller.sendTrafficRequestToPeer(peer);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Sent "Traffic or not?" to ${peer.peerName}',
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.traffic_rounded, size: 19),
+              label: Text('Ask ${acceptedPeers.first.peerName}: Traffic or Not?'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAlertSheet(BuildContext context, VanetAlertItem alert) {
+    final isResolved = alert.severity == VanetAlertSeverity.resolved;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 12,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: (isResolved
+                          ? VanetColors.successGreen
+                          : VanetColors.warningOrange)
+                      .withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  isResolved
+                      ? Icons.check_circle_rounded
+                      : Icons.warning_rounded,
+                  color: isResolved
+                      ? VanetColors.successGreen
+                      : VanetColors.warningOrange,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      alert.title,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      alert.subtitle,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: VanetColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 17,
+                color: VanetColors.primaryBlue,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  alert.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: VanetColors.textDark,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.access_time_rounded,
+                size: 16,
+                color: VanetColors.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Reported ${alert.relativeTime.toLowerCase()}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: VanetColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            onPressed: () => _openAlertDetails(context),
+            child: const Text('View alert'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVehicleInspectorSheet(
+    BuildContext context,
+    RealVehicleNode vehicle,
+  ) {
+    final trustPct = (vehicle.trustScore * 100).toStringAsFixed(0);
+    final authLabel = vehicle.authMethod == AuthMethod.postQuantum
+        ? 'Post-Quantum'
+        : 'Lightweight';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 12,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: VanetColors.softBlueBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.directions_car_filled_rounded,
+                  color: vehicle.isSelf
+                      ? VanetColors.primaryBlue
+                      : VanetColors.successGreen,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vehicle.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                    Text(
+                      '${vehicle.roadName} • ${vehicle.speedKmh} km/h',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: VanetColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 20),
+                onPressed: controller.closeVehicleInspector,
+                tooltip: 'Close',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _telemetryPill('Trust $trustPct%', VanetColors.successGreen),
+              const SizedBox(width: 8),
+              _telemetryPill(authLabel, VanetColors.primaryBlue),
+              const SizedBox(width: 8),
+              _telemetryPill('${vehicle.packetsSent} sent', VanetColors.navyBar),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton.icon(
+            onPressed: () async {
+              final msgId = await controller.sendEncryptedBeacon(
+                controller.selectedVehicleIndex,
+              );
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Encrypted V2V message $msgId sent'),
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.lock_rounded, size: 18),
+            label: const Text('Send Encrypted V2V Message'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _telemetryPill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "794870210869",
+    "firebase_url": "https://vehicle-25ed0-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "vehicle-25ed0",
+    "storage_bucket": "vehicle-25ed0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:794870210869:android:502e1dca03a6e562ecac7c",
+        "android_client_info": {
+          "package_name": "com.example.vehicle"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJCjgrMKkqS1k4VT32JQNwFDrmD6PY2eY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import '../state/vanet_controller.dart';
+import '../theme/vanet_theme.dart';
+import 'connections_screen.dart';
+import 'login_screen.dart';
+import 'map_screen.dart';
+import 'notifications_screen.dart';
+import 'profile_screen.dart';
+
+class VanetShell extends StatefulWidget {
+  const VanetShell({super.key, required this.controller});
+
+  final VanetController controller;
+
+  @override
+  State<VanetShell> createState() => _VanetShellState();
+}
+
+class _VanetShellState extends State<VanetShell> {
+  int _currentTab = 0;
+
+  void _setTab(int index) {
+    setState(() => _currentTab = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        if (!widget.controller.isLoggedIn) {
+          return LoginScreen(controller: widget.controller);
+        }
+
+        final unread = widget.controller.unreadAlertCount;
+        final pendingPeers = widget.controller.pendingIncomingCount;
+
+        return Scaffold(
+          body: IndexedStack(
+            index: _currentTab,
+            children: [
+              MapScreen(
+                controller: widget.controller,
+                onOpenAlertsTab: () => _setTab(2),
+                onOpenConnectTab: () => _setTab(1),
+                onNavigateTab: _setTab,
+              ),
+              ConnectionsScreen(
+                controller: widget.controller,
+                onOpenMap: () => _setTab(0),
+                onOpenAlerts: () => _setTab(2),
+              ),
+              NotificationsScreen(
+                controller: widget.controller,
+                onSelectTab: _setTab,
+              ),
+              ProfileScreen(controller: widget.controller),
+            ],
+          ),
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: const Border(
+                top: BorderSide(color: Color(0xFFE5EAF2), width: 1),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, -2),
+                ),
+              ],
+            ),
+            child: NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: Colors.white,
+                indicatorColor: const Color(0xFFE8F1FE),
+                indicatorShape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                height: 64,
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? VanetColors.primaryBlue
+                        : VanetColors.textMuted,
+                  );
+                }),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return IconThemeData(
+                    size: 22,
+                    color: selected
+                        ? VanetColors.primaryBlue
+                        : VanetColors.textMuted,
+                  );
+                }),
+              ),
+              child: NavigationBar(
+                selectedIndex: _currentTab,
+                onDestinationSelected: _setTab,
+                elevation: 0,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.map_outlined),
+                    selectedIcon: Icon(Icons.map_rounded),
+                    label: 'Map',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: pendingPeers > 0,
+                      label: Text('$pendingPeers'),
+                      child: const Icon(Icons.people_outline_rounded),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: pendingPeers > 0,
+                      label: Text('$pendingPeers'),
+                      child: const Icon(Icons.people_rounded),
+                    ),
+                    label: 'Connect',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text('$unread'),
+                      child: const Icon(Icons.notifications_none_rounded),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text('$unread'),
+                      child: const Icon(Icons.notifications_rounded),
+                    ),
+                    label: 'Alerts',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings_rounded),
+                    label: 'Settings',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
