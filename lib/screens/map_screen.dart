@@ -192,7 +192,10 @@ class MapScreen extends StatelessWidget {
                         showVehicles: true,
                         showV2VLinks: true,
                         showMapControls: true,
-                        controlsBottomOffset: 200,
+                        controlsBottomOffset:
+                            (controller.showVehicleInspector || alert != null)
+                                ? 200
+                                : 104,
                         onVehicleTap: (i) =>
                             controller.selectVehicle(i, openInspector: true),
                         onAlertTap: () => _openAlertDetails(context),
@@ -279,104 +282,86 @@ class MapScreen extends StatelessWidget {
         .where((c) => c.status == 'accepted')
         .toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    return GestureDetector(
+      onTap: onOpenConnectTab,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 12,
+              offset: const Offset(0, -3),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
                 decoration: BoxDecoration(
-                  color: VanetColors.softBlueBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.wifi_tethering_rounded,
-                  color: VanetColors.primaryBlue,
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      acceptedPeers.isEmpty
-                          ? 'No Connected Vehicles Yet'
-                          : '${acceptedPeers.length} Connected Vehicle(s)',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: VanetColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      controller.currentAreaLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: VanetColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (acceptedPeers.isEmpty)
-            ElevatedButton.icon(
-              onPressed: onOpenConnectTab,
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
-              label: const Text('Connect Gmail & Ask Traffic'),
-            )
-          else
-            ElevatedButton.icon(
-              onPressed: () async {
-                final peer = acceptedPeers.first;
-                await controller.sendTrafficRequestToPeer(peer);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Sent "Traffic or not?" to ${peer.peerName}',
-                    ),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              icon: const Icon(Icons.traffic_rounded, size: 19),
-              label: Text('Ask ${acceptedPeers.first.peerName}: Traffic or Not?'),
             ),
-        ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: VanetColors.softBlueBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.wifi_tethering_rounded,
+                    color: VanetColors.primaryBlue,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        acceptedPeers.isEmpty
+                            ? 'No Connected Vehicles Yet'
+                            : '${acceptedPeers.length} Connected Vehicle(s)',
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: VanetColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        controller.currentAreaLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: VanetColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: VanetColors.textMuted,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

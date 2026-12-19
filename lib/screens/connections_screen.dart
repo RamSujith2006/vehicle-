@@ -153,13 +153,48 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
               const SizedBox(height: 14),
 
               // Connected Two-Way Vehicles
-              const Text(
-                'Connected Vehicles (Live Two-Way GPS)',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: VanetColors.textDark,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Connected Vehicles (Live Two-Way GPS)',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                  ),
+                  if (accepted.isNotEmpty)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final count = await c.sendTrafficRequestToAllPeers();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Asked all $count connected vehicle(s): "Traffic or not?"',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.campaign_rounded, size: 18),
+                      label: Text('Ask All (${accepted.length})'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: VanetColors.primaryBlue,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               if (accepted.isEmpty)

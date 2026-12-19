@@ -893,11 +893,12 @@ class VanetController extends ChangeNotifier {
   }
 
   Future<TrafficCheckRequest> sendTrafficRequestToPeer(
-    ConnectionRecord peer,
-  ) async {
+    ConnectionRecord peer, {
+    bool notify = true,
+  }) async {
     final loc = peer.peerLocation ?? _userGpsLocation ?? _mapCenter;
     final req = TrafficCheckRequest(
-      id: 'REQ-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'REQ-${DateTime.now().millisecondsSinceEpoch}-${FirebaseSyncService.emailKey(peer.peerEmail)}',
       fromName: _userName,
       fromEmail: _userEmail,
       toEmail: peer.peerEmail,
@@ -909,8 +910,24 @@ class VanetController extends ChangeNotifier {
     _outgoingTrafficRequests.insert(0, req);
     await _firebaseSync.sendTrafficCheckRequest(req);
     _addLog('Asked ${peer.peerName}: "Traffic or not?"');
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
     return req;
+  }
+
+  /// Broadcasts "Traffic or not?" to every accepted connected vehicle at once.
+  Future<int> sendTrafficRequestToAllPeers() async {
+    final accepted =
+        _connections.where((c) => c.status == 'accepted').toList();
+    if (accepted.isEmpty) return 0;
+
+    for (final peer in accepted) {
+      await sendTrafficRequestToPeer(peer, notify: false);
+    }
+    _addLog('Broadcast "Traffic or not?" to ${accepted.length} vehicle(s)');
+    notifyListeners();
+    return accepted.length;
   }
 
   void _applyPeerTrafficAnswer(

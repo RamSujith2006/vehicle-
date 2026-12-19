@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vehicle/main.dart';
+import 'package:vehicle/screens/connections_screen.dart';
+import 'package:vehicle/state/vanet_controller.dart';
 
 void main() {
   testWidgets(
@@ -30,14 +32,14 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
       await tester.pumpAndSettle();
 
-      // 2. Map shows ONLY your vehicle
+      // 2. Map shows ONLY your vehicle (no extra bottom action button)
       expect(find.text('VANET Secure'), findsOneWidget);
       expect(find.text('Satellite • Only You'), findsOneWidget);
       expect(find.text('No Connected Vehicles Yet'), findsOneWidget);
-      expect(find.text('Connect Gmail & Ask Traffic'), findsOneWidget);
+      expect(find.text('Connect Gmail & Ask Traffic'), findsNothing);
 
       // 3. Navigate to Connect tab & send a Gmail invitation
-      await tester.tap(find.text('Connect Gmail & Ask Traffic'));
+      await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
       expect(find.text('Connections & Traffic'), findsOneWidget);
       expect(find.text('Your Gmail: driver.a@gmail.com'), findsOneWidget);
@@ -87,6 +89,38 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
       await tester.pumpAndSettle();
       expect(find.text('Continue with Google'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Ask All button on ConnectionsScreen broadcasts traffic question to every connected peer',
+    (WidgetTester tester) async {
+      final controller = VanetController(skipFirebaseInit: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConnectionsScreen(
+            controller: controller,
+            onOpenMap: () {},
+            onOpenAlerts: () {},
+          ),
+        ),
+      );
+      await controller.invitePeerByEmail(email: 'ram@gmail.com', name: 'Ram');
+      await controller.invitePeerByEmail(email: 'sam@gmail.com', name: 'Sam');
+      for (final conn in List.of(controller.connections)) {
+        await controller.acceptConnection(conn.id);
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ask All (2)'), findsOneWidget);
+      await tester.tap(find.text('Ask All (2)'));
+      await tester.pumpAndSettle();
+
+      expect(controller.outgoingTrafficRequests.length, 2);
+      expect(
+        find.text('Asked all 2 connected vehicle(s): "Traffic or not?"'),
+        findsOneWidget,
+      );
     },
   );
 }
