@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vehicle/main.dart';
 import 'package:vehicle/screens/connections_screen.dart';
+import 'package:vehicle/screens/profile_screen.dart';
 import 'package:vehicle/state/vanet_controller.dart';
 
 void main() {
@@ -121,6 +122,38 @@ void main() {
         find.text('Asked all 2 connected vehicle(s): "Traffic or not?"'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Settings Download App button opens phone and desktop download options',
+    (WidgetTester tester) async {
+      final controller = VanetController(skipFirebaseInit: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final downloadButton = find.widgetWithText(FilledButton, 'Download App');
+      await tester.scrollUntilVisible(
+        downloadButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(downloadButton, findsOneWidget);
+
+      await tester.tap(downloadButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Download VANET LiveTrack'), findsOneWidget);
+      expect(find.text('Phone (Android & iPhone)'), findsOneWidget);
+      expect(find.text('Desktop (Windows / Mac / Linux)'), findsOneWidget);
+      expect(find.text('Install on Phone'), findsOneWidget);
+      expect(find.text('Android APK'), findsOneWidget);
+      expect(find.text('Install Desktop App'), findsOneWidget);
+      expect(find.text('Windows App'), findsOneWidget);
     },
   );
 }

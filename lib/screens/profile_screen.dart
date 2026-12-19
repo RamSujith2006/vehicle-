@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/vanet_data.dart';
+import '../services/app_download_service.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
 
@@ -56,6 +57,520 @@ class _ProfileScreenState extends State<ProfileScreen> {
         content: Text('SHA-256 session key copied'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _showDownloadAppDialog(BuildContext context) async {
+    String? statusText;
+    bool statusIsError = false;
+    String? copyLabel;
+    String? copyValue;
+    bool busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> runInstall(String target) async {
+              if (busy) return;
+              setDialogState(() {
+                busy = true;
+                copyLabel = null;
+                copyValue = null;
+              });
+
+              if (!AppDownloadService.isWeb) {
+                setDialogState(() {
+                  busy = false;
+                  statusIsError = false;
+                  statusText =
+                      'You are already running the installed native app on ${AppDownloadService.platformHint}.';
+                });
+                return;
+              }
+
+              final outcome = await AppDownloadService.installWebApp();
+              if (!ctx.mounted) return;
+
+              setDialogState(() {
+                busy = false;
+                statusIsError = false;
+                switch (outcome) {
+                  case PwaInstallOutcome.accepted:
+                    statusText =
+                        'Installing VANET LiveTrack on your $target...';
+                    break;
+                  case PwaInstallOutcome.alreadyInstalled:
+                    statusText =
+                        'VANET LiveTrack is already installed on this $target.';
+                    break;
+                  case PwaInstallOutcome.dismissed:
+                    statusText =
+                        'Install prompt dismissed. Tap again anytime to install.';
+                    break;
+                  case PwaInstallOutcome.unavailable:
+                    statusText = target == 'phone'
+                        ? 'On Android Chrome tap Menu (⋮) → Install app. On iPhone Safari tap Share → Add to Home Screen.'
+                        : 'In Chrome or Edge, click the Install icon in the address bar or open Menu (⋮) → Cast, save, and share → Install VANET LiveTrack.';
+                    break;
+                }
+              });
+            }
+
+            Future<void> runPackageDownload({
+              required String path,
+              required String filename,
+              required String deviceLabel,
+              required String buildCommand,
+            }) async {
+              if (busy) return;
+              setDialogState(() {
+                busy = true;
+                statusIsError = false;
+                statusText = 'Checking $filename package...';
+                copyLabel = null;
+                copyValue = null;
+              });
+
+              final started = AppDownloadService.isWeb
+                  ? await AppDownloadService.downloadArtifact(path, filename)
+                  : false;
+              if (!ctx.mounted) return;
+
+              setDialogState(() {
+                busy = false;
+                if (started) {
+                  statusIsError = false;
+                  statusText = 'Downloading $filename for $deviceLabel...';
+                } else if (!AppDownloadService.isWeb) {
+                  statusIsError = false;
+                  statusText =
+                      'This device is already running the installed app. To build an installer for $deviceLabel, run: $buildCommand';
+                  copyLabel = 'Copy Build Command';
+                  copyValue = buildCommand;
+                } else {
+                  statusIsError = true;
+                  statusText =
+                      'No standalone $filename package is hosted on this server yet. Use the Install button above for instant setup, or build the installer with: $buildCommand';
+                  copyLabel = 'Copy Build Command';
+                  copyValue = buildCommand;
+                }
+              });
+            }
+
+            final shareUrl = AppDownloadService.shareableAppUrl;
+
+            return Dialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDBEAFE),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: const Icon(
+                              Icons.download_for_offline_rounded,
+                              color: Color(0xFF1456C6),
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Download VANET LiveTrack',
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: VanetColors.textDark,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Choose phone or desktop installation',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: VanetColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                            tooltip: 'Close',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _buildDownloadTargetCard(
+                        icon: Icons.smartphone_rounded,
+                        iconBg: const Color(0xFFDCFCE7),
+                        iconColor: const Color(0xFF15803D),
+                        title: 'Phone (Android & iPhone)',
+                        subtitle:
+                            'Install directly on your phone home screen or download the Android APK package.',
+                        primaryLabel: 'Install on Phone',
+                        primaryIcon: Icons.install_mobile_rounded,
+                        onPrimary: busy ? null : () => runInstall('phone'),
+                        secondaryLabel: 'Android APK',
+                        secondaryIcon: Icons.android_rounded,
+                        onSecondary: busy
+                            ? null
+                            : () => runPackageDownload(
+                                path: 'downloads/vanet-livetrack.apk',
+                                filename: 'vanet-livetrack.apk',
+                                deviceLabel: 'Android Phone',
+                                buildCommand: 'flutter build apk --release',
+                              ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildDownloadTargetCard(
+                        icon: Icons.desktop_windows_rounded,
+                        iconBg: const Color(0xFFDBEAFE),
+                        iconColor: const Color(0xFF1D4ED8),
+                        title: 'Desktop (Windows / Mac / Linux)',
+                        subtitle:
+                            'Install as a standalone desktop window or download the Windows desktop package.',
+                        primaryLabel: 'Install Desktop App',
+                        primaryIcon: Icons.install_desktop_rounded,
+                        onPrimary: busy ? null : () => runInstall('desktop'),
+                        secondaryLabel: 'Windows App',
+                        secondaryIcon: Icons.laptop_windows_rounded,
+                        onSecondary: busy
+                            ? null
+                            : () => runPackageDownload(
+                                path: 'downloads/vanet-livetrack-windows.zip',
+                                filename: 'vanet-livetrack-windows.zip',
+                                deviceLabel: 'Windows Desktop',
+                                buildCommand: 'flutter build windows --release',
+                              ),
+                      ),
+                      if (statusText != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: statusIsError
+                                ? const Color(0xFFFFF7ED)
+                                : const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: statusIsError
+                                  ? const Color(0xFFFED7AA)
+                                  : const Color(0xFFBFDBFE),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                statusText!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: statusIsError
+                                      ? const Color(0xFF9A3412)
+                                      : const Color(0xFF1E3A8A),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (copyValue != null && copyLabel != null) ...[
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: copyValue!),
+                                    );
+                                    setDialogState(() {
+                                      statusText = 'Copied: $copyValue';
+                                      statusIsError = false;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.copy_rounded, size: 15),
+                                  label: Text(copyLabel!),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (shareUrl.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: VanetColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.link_rounded,
+                                size: 18,
+                                color: VanetColors.textMuted,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  shareUrl,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: VanetColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: shareUrl),
+                                  );
+                                  setDialogState(() {
+                                    statusIsError = false;
+                                    statusText =
+                                        'App link copied — open it on your phone or desktop to install.';
+                                    copyLabel = null;
+                                    copyValue = null;
+                                  });
+                                },
+                                icon: const Icon(Icons.copy_rounded, size: 15),
+                                label: const Text('Copy Link'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildDownloadTargetCard({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required String primaryLabel,
+    required IconData primaryIcon,
+    required VoidCallback? onPrimary,
+    required String secondaryLabel,
+    required IconData secondaryIcon,
+    required VoidCallback? onSecondary,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: VanetColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: onPrimary,
+                icon: Icon(primaryIcon, size: 17),
+                label: Text(primaryLabel),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1456C6),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: onSecondary,
+                icon: Icon(secondaryIcon, size: 17),
+                label: Text(secondaryLabel),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: VanetColors.textDark,
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDownloadAppCard(BuildContext context) {
+    return _buildCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 460;
+          final headerRow = Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDBEAFE),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.download_for_offline_rounded,
+                  color: Color(0xFF1456C6),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Download App',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: VanetColors.textDark,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Install VANET LiveTrack on your phone or desktop',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: VanetColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+          final downloadButton = FilledButton.icon(
+            onPressed: () => _showDownloadAppDialog(context),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: const Text('Download App'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF1456C6),
+              foregroundColor: Colors.white,
+              minimumSize: Size(isCompact ? double.infinity : 0, 42),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+
+          if (isCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                headerRow,
+                const SizedBox(height: 12),
+                downloadButton,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: headerRow),
+              const SizedBox(width: 12),
+              downloadButton,
+            ],
+          );
+        },
       ),
     );
   }
@@ -330,6 +845,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
+
+                    const SizedBox(height: 12),
+
+                    // Download App Card (Phone & Desktop)
+                    _buildDownloadAppCard(context),
 
                     const SizedBox(height: 12),
 

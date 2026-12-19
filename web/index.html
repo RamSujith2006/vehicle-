@@ -31,6 +31,89 @@
 
   <title>VANET LiveTrack</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    (function () {
+      var deferredPrompt = null;
+      var installed = false;
+
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      window.addEventListener('appinstalled', function () {
+        installed = true;
+        deferredPrompt = null;
+      });
+
+      window.vanetCanInstallPwa = function () {
+        return !!deferredPrompt;
+      };
+
+      window.vanetIsStandalonePwa = function () {
+        return !!(
+          installed ||
+          (window.matchMedia &&
+            window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true
+        );
+      };
+
+      window.vanetPlatformHint = function () {
+        var ua = (navigator.userAgent || '').toLowerCase();
+        if (ua.indexOf('android') !== -1) return 'android';
+        if (
+          ua.indexOf('iphone') !== -1 ||
+          ua.indexOf('ipad') !== -1 ||
+          ua.indexOf('ipod') !== -1
+        ) {
+          return 'ios';
+        }
+        if (ua.indexOf('win') !== -1) return 'windows';
+        if (ua.indexOf('mac') !== -1) return 'mac';
+        if (ua.indexOf('linux') !== -1) return 'linux';
+        return 'web';
+      };
+
+      window.vanetCurrentUrl = function () {
+        return window.location.href || '';
+      };
+
+      window.vanetInstallPwa = async function () {
+        if (window.vanetIsStandalonePwa()) return 'installed';
+        if (!deferredPrompt) return 'unavailable';
+        try {
+          deferredPrompt.prompt();
+          var choice = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          return choice && choice.outcome === 'accepted'
+            ? 'accepted'
+            : 'dismissed';
+        } catch (_) {
+          return 'unavailable';
+        }
+      };
+
+      window.vanetDownloadArtifact = async function (path, filename) {
+        try {
+          var res = await fetch(path, { method: 'HEAD', cache: 'no-store' });
+          if (!res.ok) return false;
+          var contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (contentType.indexOf('text/html') !== -1) return false;
+          var a = document.createElement('a');
+          a.href = path;
+          a.download = filename || '';
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+    })();
+  </script>
 </head>
 <body>
   <!--
