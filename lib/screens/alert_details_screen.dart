@@ -13,6 +13,22 @@ class AlertDetailsScreen extends StatelessWidget {
   final VanetController controller;
   final ValueChanged<int> onSelectTab;
 
+  Future<void> _deleteAlertAndClose(
+    BuildContext context,
+    String alertId,
+  ) async {
+    await controller.deleteAlert(alertId);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Alert deleted'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -33,6 +49,13 @@ class AlertDetailsScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: const Text('Alert details'),
+            actions: [
+              IconButton(
+                onPressed: () => _deleteAlertAndClose(context, alert.id),
+                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: 'Delete alert',
+              ),
+            ],
           ),
           body: Column(
             children: [
@@ -210,6 +233,30 @@ class AlertDetailsScreen extends StatelessWidget {
                                 Navigator.of(context).pop();
                               },
                               child: const Text('View on map'),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _deleteAlertAndClose(context, alert.id),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 19,
+                              ),
+                              label: const Text('Delete Alert'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: VanetColors.alertRed,
+                                side: const BorderSide(
+                                  color: VanetColors.alertRed,
+                                ),
+                                minimumSize: const Size(double.infinity, 46),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
                           ],
                         ),

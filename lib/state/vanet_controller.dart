@@ -191,6 +191,7 @@ class VanetController extends ChangeNotifier {
   final List<TrafficCheckRequest> _outgoingTrafficRequests = [];
   final List<TrafficCheckRequest> _incomingTrafficRequests = [];
   List<VanetAlertItem> _alerts = [];
+  final Set<String> _dismissedAlertIds = {};
   final List<String> _logs = [];
 
   Future<void> _initFirebaseAndLocation() async {
@@ -634,6 +635,7 @@ class VanetController extends ChangeNotifier {
                   (lat != null && lng != null) ? LatLng(lat, lng) : null,
             );
           } else if (status == 'yes_traffic' &&
+              !_dismissedAlertIds.contains('ALT-$reqId') &&
               !_alerts.any((a) => a.id == 'ALT-$reqId')) {
             _createRealTrafficAlert(
               alertId: 'ALT-$reqId',
@@ -656,7 +658,10 @@ class VanetController extends ChangeNotifier {
         if (val is Map) {
           final msgId = val['messageId']?.toString() ?? key.toString();
           final alertId = 'V2V-$msgId';
-          if (_alerts.any((a) => a.id == alertId)) return;
+          if (_dismissedAlertIds.contains(alertId) ||
+              _alerts.any((a) => a.id == alertId)) {
+            return;
+          }
 
           final fromName = val['fromName']?.toString() ?? 'Peer';
           final fromEmail = val['fromEmail']?.toString() ?? '';
@@ -739,6 +744,7 @@ class VanetController extends ChangeNotifier {
     _peerLocationSubs.clear();
     _connections = [];
     _alerts = [];
+    _dismissedAlertIds.clear();
     _outgoingTrafficRequests.clear();
     _incomingTrafficRequests.clear();
     _selectedVehicleIndex = 0;
@@ -960,6 +966,7 @@ class VanetController extends ChangeNotifier {
     required String roadName,
     required LatLng location,
   }) {
+    if (_dismissedAlertIds.contains(alertId)) return;
     final alert = VanetAlertItem(
       id: alertId,
       title: 'Traffic Alert Confirmed',
@@ -1116,6 +1123,66 @@ class VanetController extends ChangeNotifier {
     );
     _addLog('Resolved alert ${alert.id}');
     notifyListeners();
+  }
+
+  Future<void> deleteAlert(String alertId) async {
+    final idx = _alerts.indexWhere((a) => a.id == alertId);
+    if (idx == -1) return;
+
+    _dismissedAlertIds.add(alertId);
+    _alerts = List<VanetAlertItem>.from(_alerts)..removeAt(idx);
+    if (_alerts.isEmpty) {
+      _selectedAlertIndex = 0;
+    } else if (_selectedAlertIndex >= _alerts.length) {
+      _selectedAlertIndex = _alerts.length - 1;
+    }
+    _addLog('Deleted alert $alertId');
+    notifyListeners();
+
+    if (_userEmail.isNotEmpty) {
+      if (alertId.startsWith('ALT-')) {
+        await _firebaseSync.deleteTrafficResponse(
+          myEmail: _userEmail,
+          requestId: alertId.substring(4),
+        );
+      } else if (alertId.startsWith('V2V-')) {
+        await _firebaseSync.deleteIncomingMessage(
+          myEmail: _userEmail,
+          messageId: alertId.substring(4),
+        );
+      }
+    }
+  }
+
+  Future<void> clearAllAlerts() async {
+    if (_alerts.isEmpty) return;
+
+    for (final alert in _alerts) {
+      _dismissedAlertIds.add(alert.id);
+    }
+    _alerts = [];
+    _selectedAlertIndex = 0;
+    _addLog('Cleared all alerts');
+    notifyListeners();
+
+    if (_userEmail.isNotEmpty) {
+      await _firebaseSync.clearTrafficResponses(_userEmail);
+      await _firebaseSync.clearIncomingMessages(_userEmail);
+    }
+  }
+
+  @visibleForTesting
+  void applyTrafficAnswerForTest(
+    int reqIndex, {
+    required bool hasTraffic,
+    String? roadName,
+  }) {
+    if (reqIndex < 0 || reqIndex >= _outgoingTrafficRequests.length) return;
+    _applyPeerTrafficAnswer(
+      reqIndex,
+      hasTraffic: hasTraffic,
+      overrideRoad: roadName,
+    );
   }
 
   void runSecurityCheck() {

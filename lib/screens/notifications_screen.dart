@@ -23,6 +23,56 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   _AlertFilter _filter = _AlertFilter.all;
 
+  Future<void> _deleteAlert(BuildContext context, String alertId) async {
+    await widget.controller.deleteAlert(alertId);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Alert deleted'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _confirmClearAll(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear All Alerts'),
+        content: const Text(
+          'Delete all traffic alerts from your list?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VanetColors.alertRed,
+              minimumSize: const Size(100, 40),
+            ),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await widget.controller.clearAllAlerts();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All alerts cleared'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   void _openAlert(BuildContext context, int index) {
     widget.controller.selectAlert(index);
     Navigator.of(context).push(
@@ -69,6 +119,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   onPressed: widget.controller.markAllAlertsRead,
                   child: const Text(
                     'Mark read',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              if (allAlerts.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => _confirmClearAll(context),
+                  icon: const Icon(
+                    Icons.delete_sweep_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  label: const Text(
+                    'Clear all',
                     style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
@@ -249,6 +315,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                               ),
                                             ],
                                           ),
+                                        ),
+                                        IconButton(
+                                          onPressed: () =>
+                                              _deleteAlert(context, alert.id),
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: VanetColors.alertRed,
+                                            size: 20,
+                                          ),
+                                          tooltip: 'Delete alert',
+                                          visualDensity: VisualDensity.compact,
                                         ),
                                         const Icon(
                                           Icons.chevron_right_rounded,

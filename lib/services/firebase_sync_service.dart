@@ -467,6 +467,34 @@ class FirebaseSyncService {
     return _db!.ref('messages/${emailKey(myEmail)}').onValue;
   }
 
+  Future<void> deleteTrafficResponse({
+    required String myEmail,
+    required String requestId,
+  }) async {
+    if (!_firebaseReady || _db == null || myEmail.trim().isEmpty) return;
+    await _db!
+        .ref('traffic_responses/${emailKey(myEmail)}/$requestId')
+        .remove();
+  }
+
+  Future<void> clearTrafficResponses(String myEmail) async {
+    if (!_firebaseReady || _db == null || myEmail.trim().isEmpty) return;
+    await _db!.ref('traffic_responses/${emailKey(myEmail)}').remove();
+  }
+
+  Future<void> deleteIncomingMessage({
+    required String myEmail,
+    required String messageId,
+  }) async {
+    if (!_firebaseReady || _db == null || myEmail.trim().isEmpty) return;
+    await _db!.ref('messages/${emailKey(myEmail)}/$messageId').remove();
+  }
+
+  Future<void> clearIncomingMessages(String myEmail) async {
+    if (!_firebaseReady || _db == null || myEmail.trim().isEmpty) return;
+    await _db!.ref('messages/${emailKey(myEmail)}').remove();
+  }
+
   Stream<Position>? getDeviceGpsStream() {
     try {
       return Geolocator.getPositionStream(

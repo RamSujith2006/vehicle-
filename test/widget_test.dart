@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vehicle/main.dart';
 import 'package:vehicle/screens/connections_screen.dart';
+import 'package:vehicle/screens/notifications_screen.dart';
 import 'package:vehicle/screens/profile_screen.dart';
 import 'package:vehicle/state/vanet_controller.dart';
 
@@ -72,18 +73,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Settings & Profile'), findsOneWidget);
       expect(find.text('Two-Way GPS Location Sharing'), findsOneWidget);
+      final downloadBtn = find.widgetWithText(FilledButton, 'Download App');
+      await tester.scrollUntilVisible(
+        downloadBtn,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(downloadBtn, findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Rotate Session Keys'),
         250,
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Rotate Session Keys'), findsOneWidget);
+      final logoutButton = find.widgetWithText(OutlinedButton, 'Log Out');
       await tester.scrollUntilVisible(
-        find.widgetWithText(OutlinedButton, 'Log Out'),
+        logoutButton,
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Log Out'));
+      await tester.ensureVisible(logoutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(logoutButton);
       await tester.pumpAndSettle();
 
       // Confirm Log Out in dialog and verify return to Login screen
@@ -154,6 +165,58 @@ void main() {
       expect(find.text('Android APK'), findsOneWidget);
       expect(find.text('Install Desktop App'), findsOneWidget);
       expect(find.text('Windows App'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'NotificationsScreen supports deleting single alerts and clearing all alerts',
+    (WidgetTester tester) async {
+      final controller = VanetController(skipFirebaseInit: true);
+      await controller.invitePeerByEmail(email: 'ram@gmail.com', name: 'Ram');
+      await controller.invitePeerByEmail(email: 'sam@gmail.com', name: 'Sam');
+      for (final conn in List.of(controller.connections)) {
+        await controller.acceptConnection(conn.id);
+      }
+      await controller.sendTrafficRequestToAllPeers();
+      controller.applyTrafficAnswerForTest(
+        0,
+        hasTraffic: true,
+        roadName: 'Court Road',
+      );
+      controller.applyTrafficAnswerForTest(
+        1,
+        hasTraffic: true,
+        roadName: 'Main Street',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotificationsScreen(
+            controller: controller,
+            onSelectTab: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(controller.alerts.length, 2);
+      expect(find.text('Traffic Alert Confirmed'), findsNWidgets(2));
+      expect(find.text('Clear all'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete alert').first);
+      await tester.pumpAndSettle();
+
+      expect(controller.alerts.length, 1);
+      expect(find.text('Traffic Alert Confirmed'), findsOneWidget);
+      expect(find.text('Alert deleted'), findsOneWidget);
+
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Clear All'));
+      await tester.pumpAndSettle();
+
+      expect(controller.alerts, isEmpty);
+      expect(find.text('No real-time alerts yet'), findsOneWidget);
     },
   );
 }
