@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -126,7 +127,9 @@ class VanetController extends ChangeNotifier {
     _keyRetrievalService = KeyRetrievalService(keyService: _keyService);
     _initSecurityBaseline();
 
-    if (!skipFirebaseInit) {
+    if (skipFirebaseInit) {
+      _isCheckingSession = false;
+    } else {
       _initFirebaseAndLocation();
     }
   }
@@ -149,8 +152,10 @@ class VanetController extends ChangeNotifier {
   StreamSubscription<DatabaseEvent>? _msgSub;
   final Map<String, StreamSubscription<DatabaseEvent>> _peerLocationSubs = {};
   StreamSubscription<dynamic>? _gpsSub;
+  StreamSubscription<User?>? _authSub;
 
   // User session (Gmail / Google only)
+  bool _isCheckingSession = true;
   bool _isLoggedIn = false;
   String _uid = '';
   String _userName = '';
@@ -195,24 +200,56 @@ class VanetController extends ChangeNotifier {
   final List<String> _logs = [];
 
   Future<void> _initFirebaseAndLocation() async {
-    final ready = await _firebaseSync.initialize();
-    if (ready) {
-      _addLog('Connected to Firebase Cloud (vehicle-25ed0)');
-      final current = _firebaseSync.currentUser;
-      if (current != null && (current.email?.isNotEmpty ?? false)) {
-        final profile = await _firebaseSync.fetchUserProfile(current.uid);
-        _isLoggedIn = true;
-        _uid = current.uid;
-        _userEmail = current.email!.trim().toLowerCase();
-        _userName = profile?['displayName']?.toString() ??
-            current.displayName ??
-            _userEmail.split('@').first;
-        _addLog('Restored Google session: $_userEmail');
-        _bindFirebaseListeners();
+    try {
+      final ready = await _firebaseSync.initialize();
+      if (ready) {
+        _addLog('Connected to Firebase Cloud (vehicle-25ed0)');
+        final current = await _firebaseSync.waitForInitialUser();
+        if (current != null && (current.email?.isNotEmpty ?? false)) {
+          _activateAuthenticatedUser(current);
+        }
+
+        _authSub?.cancel();
+        _authSub = _firebaseSync.authStateChanges().listen((user) {
+          if (user != null &&
+              (user.email?.isNotEmpty ?? false) &&
+              !_isLoggedIn) {
+            _activateAuthenticatedUser(user);
+            notifyListeners();
+          }
+        });
       }
+    } finally {
+      _isCheckingSession = false;
+      notifyListeners();
     }
-    notifyListeners();
     await refreshRealLocation();
+  }
+
+  void _activateAuthenticatedUser(User user) {
+    final email = user.email!.trim().toLowerCase();
+    final fallbackName = (user.displayName?.trim().isNotEmpty ?? false)
+        ? user.displayName!.trim()
+        : email.split('@').first;
+    _isLoggedIn = true;
+    _uid = user.uid;
+    _userEmail = email;
+    _userName = fallbackName;
+    _addLog('Restored session: $_userEmail');
+    _bindFirebaseListeners();
+
+    unawaited(
+      _firebaseSync.fetchUserProfile(user.uid).then((profile) {
+        final storedName = profile?['displayName']?.toString().trim();
+        if (storedName != null &&
+            storedName.isNotEmpty &&
+            storedName != _userName &&
+            _uid == user.uid) {
+          _userName = storedName;
+          notifyListeners();
+        }
+      }),
+    );
   }
 
   void _initSecurityBaseline() {
@@ -284,6 +321,7 @@ class VanetController extends ChangeNotifier {
 
   // Getters
   bool get firebaseReady => _firebaseSync.firebaseReady;
+  bool get isCheckingSession => _isCheckingSession;
   bool get isLoggedIn => _isLoggedIn;
   String get userName => _userName;
   String get userEmail => _userEmail;
@@ -382,12 +420,12 @@ class VanetController extends ChangeNotifier {
       _userEmail = cleanEmail;
       _addLog('Signed in: $_userName ($_userEmail)');
       _bindFirebaseListeners();
+      notifyListeners();
       if (!_hasResolvedRealLocation) {
-        await refreshRealLocation();
+        unawaited(refreshRealLocation());
       } else {
         _publishSelfLocation();
       }
-      notifyListeners();
     }
 
     return (success: res.success, message: res.message);
@@ -408,12 +446,12 @@ class VanetController extends ChangeNotifier {
 
     _addLog('Signed in with Google: $_userEmail');
     _bindFirebaseListeners();
+    notifyListeners();
     if (!_hasResolvedRealLocation) {
-      await refreshRealLocation();
+      unawaited(refreshRealLocation());
     } else {
       _publishSelfLocation();
     }
-    notifyListeners();
     return (success: true, message: res.message);
   }
 
@@ -1195,6 +1233,7 @@ class VanetController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _reqSub?.cancel();
     _respSub?.cancel();
     _inviteSub?.cancel();

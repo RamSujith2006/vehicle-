@@ -18,6 +18,7 @@ class VanetShell extends StatefulWidget {
 
 class _VanetShellState extends State<VanetShell> {
   int _currentTab = 0;
+  bool _wasLoggedIn = false;
 
   void _setTab(int index) {
     setState(() => _currentTab = index);
@@ -28,8 +29,52 @@ class _VanetShellState extends State<VanetShell> {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
+        if (widget.controller.isCheckingSession) {
+          return Scaffold(
+            backgroundColor: VanetColors.background,
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      width: 84,
+                      height: 84,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'VANET LiveTrack',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: VanetColors.navyBar,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
         if (!widget.controller.isLoggedIn) {
+          _wasLoggedIn = false;
+          _currentTab = 0;
           return LoginScreen(controller: widget.controller);
+        }
+
+        if (!_wasLoggedIn) {
+          _wasLoggedIn = true;
+          _currentTab = 0;
         }
 
         final unread = widget.controller.unreadAlertCount;

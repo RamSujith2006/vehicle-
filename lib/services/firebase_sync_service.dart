@@ -134,6 +134,18 @@ class FirebaseSyncService {
         }
       }
       _firebaseReady = Firebase.apps.isNotEmpty;
+      if (_firebaseReady && kIsWeb && _auth != null) {
+        try {
+          await _auth!.setPersistence(Persistence.LOCAL);
+        } catch (e) {
+          debugPrint('Firebase auth persistence note: $e');
+        }
+        try {
+          await _auth!.getRedirectResult();
+        } catch (e) {
+          debugPrint('Firebase redirect result note: $e');
+        }
+      }
     } catch (e) {
       debugPrint('Firebase init error: $e');
       _firebaseReady = false;
@@ -144,6 +156,24 @@ class FirebaseSyncService {
   User? get currentUser => _auth?.currentUser;
   String? get currentUid => _auth?.currentUser?.uid;
   String? get currentEmail => _auth?.currentUser?.email;
+
+  Stream<User?> authStateChanges() {
+    if (!_firebaseReady || _auth == null) return const Stream<User?>.empty();
+    return _auth!.authStateChanges();
+  }
+
+  Future<User?> waitForInitialUser() async {
+    if (!_firebaseReady || _auth == null) return null;
+    if (_auth!.currentUser != null) return _auth!.currentUser;
+    try {
+      return await _auth!.authStateChanges().first.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => _auth?.currentUser,
+          );
+    } catch (_) {
+      return _auth?.currentUser;
+    }
+  }
 
   Future<Map<String, dynamic>?> fetchUserProfile(String uid) async {
     if (!_firebaseReady || _db == null) return null;
@@ -224,9 +254,27 @@ class FirebaseSyncService {
       provider.addScope('email');
       provider.addScope('profile');
 
-      final UserCredential cred = kIsWeb
-          ? await _auth!.signInWithPopup(provider)
-          : await _auth!.signInWithProvider(provider);
+      final UserCredential cred;
+      if (kIsWeb) {
+        try {
+          cred = await _auth!.signInWithPopup(provider);
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'popup-blocked' ||
+              e.code == 'operation-not-supported-in-this-environment') {
+            await _auth!.signInWithRedirect(provider);
+            return (
+              success: false,
+              uid: null,
+              email: null,
+              name: null,
+              message: 'Redirecting to Google sign-in...',
+            );
+          }
+          rethrow;
+        }
+      } else {
+        cred = await _auth!.signInWithProvider(provider);
+      }
 
       final user = cred.user;
       final uid = user?.uid;
