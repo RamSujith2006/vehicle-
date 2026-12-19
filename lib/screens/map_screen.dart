@@ -46,7 +46,15 @@ class MapScreen extends StatelessWidget {
             titleSpacing: 16,
             title: Row(
               children: [
-                const Icon(Icons.verified_user_rounded, size: 22),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/images/app_logo.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 const Text(
                   'VANET Secure',

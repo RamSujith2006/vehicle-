@@ -63,8 +63,9 @@ void main() {
         findsOneWidget,
       );
 
-      // 4. Alerts tab starts empty
+      // 4. Alerts tab starts empty (allow invitation SnackBar to dismiss)
       await tester.tap(find.text('Alerts'));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.text('No real-time alerts yet'), findsOneWidget);
 
@@ -73,6 +74,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Settings & Profile'), findsOneWidget);
       expect(find.text('Two-Way GPS Location Sharing'), findsOneWidget);
+      expect(find.text('Live V2V Security Log'), findsNothing);
       final downloadBtn = find.widgetWithText(FilledButton, 'Download App');
       await tester.scrollUntilVisible(
         downloadBtn,
