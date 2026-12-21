@@ -15,9 +15,10 @@ void main() {
       );
       await tester.pump();
 
-      // 1. Login screen has Continue with Google & Gmail only (no Phone Number field)
+      // 1. Login screen uses Gmail & Password only (no Google button or Phone Number field)
       expect(find.text('VANET LiveTrack'), findsOneWidget);
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('OR SIGN IN WITH GMAIL'), findsNothing);
       expect(find.text('Phone Number'), findsNothing);
 
       await tester.enterText(
@@ -74,6 +75,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Settings & Profile'), findsOneWidget);
       expect(find.text('Two-Way GPS Location Sharing'), findsOneWidget);
+      expect(find.text('VANET Security Status'), findsNothing);
+      expect(
+        find.text('Firebase Cloud Sync: active (Auth + Realtime Database)'),
+        findsNothing,
+      );
       expect(find.text('Live V2V Security Log'), findsNothing);
       final downloadBtn = find.widgetWithText(FilledButton, 'Download App');
       await tester.scrollUntilVisible(
@@ -102,7 +108,8 @@ void main() {
       // Confirm Log Out in dialog and verify return to Login screen
       await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
       await tester.pumpAndSettle();
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('VANET LiveTrack'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
     },
   );
 

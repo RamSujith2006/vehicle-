@@ -17,7 +17,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   bool _isRegister = false;
   bool _isLoading = false;
-  bool _isGoogleLoading = false;
   String? _errorMsg;
 
   @override
@@ -50,26 +49,9 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  Future<void> _submitGoogle() async {
-    setState(() {
-      _isGoogleLoading = true;
-      _errorMsg = null;
-    });
-
-    final res = await widget.controller.signInWithGoogle();
-
-    if (!mounted) return;
-    setState(() {
-      _isGoogleLoading = false;
-      if (!res.success) {
-        _errorMsg = res.message;
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final busy = _isLoading || _isGoogleLoading;
+    final busy = _isLoading;
 
     return Scaffold(
       backgroundColor: VanetColors.background,
@@ -126,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Google & Gmail Login Card
+              // Gmail Login Card
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -137,67 +119,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Primary 1-tap Google Sign-In button
-                    OutlinedButton(
-                      onPressed: busy ? null : _submitGoogle,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: VanetColors.textDark,
-                        side: const BorderSide(color: Color(0xFFD1D5DB)),
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: _isGoogleLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CustomPaint(
-                                    painter: _GoogleLogoPainter(),
-                                  ),
-                                ),
-                                SizedBox(width: 10),
-                                Text(
-                                  'Continue with Google',
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: VanetColors.textDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-
-                    const SizedBox(height: 14),
-                    const Row(
-                      children: [
-                        Expanded(child: Divider(color: VanetColors.border)),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            'OR SIGN IN WITH GMAIL',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: VanetColors.textMuted,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider(color: VanetColors.border)),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-
                     Row(
                       children: [
                         Expanded(
@@ -319,38 +240,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
-
-class _GoogleLogoPainter extends CustomPainter {
-  const _GoogleLogoPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.width * 0.44;
-    const stroke = 3.2;
-    final rect = Rect.fromCircle(center: c, radius: r);
-
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.butt;
-
-    paint.color = const Color(0xFFEA4335);
-    canvas.drawArc(rect, -2.55, 1.85, false, paint);
-    paint.color = const Color(0xFFFBBC05);
-    canvas.drawArc(rect, 2.35, 1.38, false, paint);
-    paint.color = const Color(0xFF34A853);
-    canvas.drawArc(rect, 0.72, 1.63, false, paint);
-    paint.color = const Color(0xFF4285F4);
-    canvas.drawArc(rect, -0.1, 0.85, false, paint);
-    canvas.drawLine(
-      Offset(c.dx, c.dy),
-      Offset(c.dx + r + stroke * 0.4, c.dy),
-      paint..strokeWidth = 2.8,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

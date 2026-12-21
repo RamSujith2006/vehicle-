@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../models/vanet_data.dart';
 import '../services/app_download_service.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
@@ -15,8 +14,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  bool _revealKey = false;
-
   Future<void> _confirmAndLogout(BuildContext context, VanetController c) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -45,20 +42,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (confirmed == true) {
       await c.signOut();
     }
-  }
-
-  void _copySessionKey(BuildContext context, VanetController c) {
-    final keyText = c.fullSessionKey.isNotEmpty
-        ? c.fullSessionKey
-        : c.sessionKeyPreview;
-    Clipboard.setData(ClipboardData(text: keyText));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('SHA-256 session key copied'),
-        behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: 2),
-      ),
-    );
   }
 
   Future<void> _showDownloadAppDialog(BuildContext context) async {
@@ -578,8 +561,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, _) {
         final c = widget.controller;
         final v = c.selectedVehicle;
-        final isHighThreat = c.threatLevel == ThreatLevel.high;
-        final trustPct = (c.trustScore * 100).toStringAsFixed(1);
 
         return Scaffold(
           backgroundColor: const Color(0xFFF1F5FA),
@@ -642,147 +623,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const Icon(
                             Icons.chevron_right_rounded,
                             color: VanetColors.textMuted,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // Soft Green Firebase Cloud Sync Strip
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: c.firebaseReady
-                              ? const [Color(0xFFD9F7E4), Color(0xFFECFDF3)]
-                              : const [Color(0xFFEAF2FD), Color(0xFFF3F7FE)],
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: c.firebaseReady
-                              ? const Color(0xFFA7F3D0)
-                              : const Color(0xFFBFDBFE),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: c.firebaseReady
-                                  ? VanetColors.successGreen
-                                  : VanetColors.navyBar,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              c.firebaseReady ? Icons.check : Icons.cloud_off,
-                              color: Colors.white,
-                              size: 14,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              c.firebaseReady
-                                  ? 'Firebase Cloud Sync: active (Auth + Realtime Database)'
-                                  : 'Firebase offline — check internet or Firebase config.',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF0F3D24),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // VANET Security Status Card (horizontal strip on wide screens, responsive wrap on narrow)
-                    _buildCard(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.verified_user_rounded,
-                                color: Color(0xFF1252B3),
-                                size: 22,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'VANET Security Status',
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: VanetColors.textDark,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFDCFCE7),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Text(
-                                  '$trustPct%',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF15803D),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          // Gradient progress bar
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final fillWidth =
-                                  constraints.maxWidth * c.trustScore.clamp(0.0, 1.0);
-                              return Container(
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE5EAF2),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  width: fillWidth,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF16A34A),
-                                        Color(0xFF22C55E),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          _buildSecurityMetricsGrid(
-                            context,
-                            c,
-                            trustPct: trustPct,
-                            isHighThreat: isHighThreat,
                           ),
                         ],
                       ),
@@ -979,123 +819,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildSecurityMetricsGrid(
-    BuildContext context,
-    VanetController c, {
-    required String trustPct,
-    required bool isHighThreat,
-  }) {
-    final items = [
-      _MetricTile(
-        icon: Icons.emoji_events_rounded,
-        iconColor: const Color(0xFFF59E0B),
-        label: 'Trust Score',
-        value: '$trustPct%',
-        valueColor: VanetColors.textDark,
-      ),
-      _MetricTile(
-        icon: Icons.signal_cellular_alt_rounded,
-        iconColor: const Color(0xFF2563EB),
-        label: 'Threat Level',
-        value: isHighThreat ? 'High' : 'Low',
-        valueColor:
-            isHighThreat ? VanetColors.alertRed : VanetColors.successGreen,
-      ),
-      _MetricTile(
-        icon: Icons.verified_user_rounded,
-        iconColor: const Color(0xFF16A34A),
-        label: 'Auth Method',
-        value: c.authMethod == AuthMethod.postQuantum
-            ? 'Post-Quantum'
-            : 'Lightweight',
-        valueColor: VanetColors.successGreen,
-      ),
-      _MetricTile(
-        icon: Icons.sync_rounded,
-        iconColor: const Color(0xFF2563EB),
-        label: 'V2V Messages Sent',
-        value: '${c.activeMessages}',
-        valueColor: VanetColors.textDark,
-      ),
-      _MetricTile(
-        icon: Icons.vpn_key_rounded,
-        iconColor: const Color(0xFF2563EB),
-        label: 'Session Key (SHA-256)',
-        value: _revealKey
-            ? '${c.fullSessionKey.substring(0, 10)}..'
-            : c.sessionKeyPreview,
-        valueColor: VanetColors.textDark,
-        isMonospace: true,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => setState(() => _revealKey = !_revealKey),
-              child: Icon(
-                _revealKey ? Icons.visibility_off : Icons.visibility,
-                size: 14,
-                color: VanetColors.primaryBlue,
-              ),
-            ),
-            const SizedBox(width: 4),
-            GestureDetector(
-              onTap: () => _copySessionKey(context, c),
-              child: const Icon(
-                Icons.copy_rounded,
-                size: 14,
-                color: VanetColors.primaryBlue,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 680) {
-          // Wide horizontal 5-column layout matching desktop/landscape reference
-          return IntrinsicHeight(
-            child: Row(
-              children: [
-                for (int i = 0; i < items.length; i++) ...[
-                  Expanded(child: items[i]),
-                  if (i < items.length - 1)
-                    const VerticalDivider(
-                      width: 16,
-                      thickness: 1,
-                      color: Color(0xFFEDF1F7),
-                    ),
-                ],
-              ],
-            ),
-          );
-        }
-
-        // Responsive 2-column wrap on phones so nothing clips or overflows
-        final itemWidth = (constraints.maxWidth - 12) / 2;
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: items
-              .map(
-                (item) => Container(
-                  width: itemWidth,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE9EEF5)),
-                  ),
-                  child: item,
-                ),
-              )
-              .toList(),
-        );
-      },
-    );
-  }
-
   Widget _buildIconSwitchTile({
     required IconData icon,
     required Color iconBg,
@@ -1152,77 +875,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    required this.valueColor,
-    this.isMonospace = false,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final Color valueColor;
-  final bool isMonospace;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: iconColor, size: 22),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: VanetColors.textMuted,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: isMonospace ? 'monospace' : null,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: valueColor,
-                      ),
-                    ),
-                  ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: 4),
-                    trailing!,
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
