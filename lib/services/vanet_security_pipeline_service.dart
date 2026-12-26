@@ -164,7 +164,11 @@ class VanetSecurityPipelineService {
     padded.setAll(0, bytes);
     padded[bytes.length] = 0x80;
     final bd = ByteData.view(padded.buffer);
-    bd.setUint64(paddedLen - 8, bitLen, Endian.big);
+    // Write 64-bit big-endian bit length using two 32-bit writes (dart2js/web safe).
+    final bitLenHi = bitLen ~/ 0x100000000;
+    final bitLenLo = bitLen & 0xffffffff;
+    bd.setUint32(paddedLen - 8, bitLenHi, Endian.big);
+    bd.setUint32(paddedLen - 4, bitLenLo, Endian.big);
 
     const k = <int>[
       0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
@@ -183,7 +187,10 @@ class VanetSecurityPipelineService {
     int h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
     int h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
 
-    int rotr(int x, int n) => ((x >>> n) | (x << (32 - n))) & 0xffffffff;
+    int rotr(int x, int n) {
+      final u = x & 0xffffffff;
+      return ((u >>> n) | (u << (32 - n))) & 0xffffffff;
+    }
     final w = Uint32List(64);
 
     for (var offset = 0; offset < paddedLen; offset += 64) {
@@ -225,7 +232,7 @@ class VanetSecurityPipelineService {
       h7 = (h7 + h) & 0xffffffff;
     }
 
-    String hex8(int v) => v.toRadixString(16).padLeft(8, '0');
+    String hex8(int v) => (v & 0xffffffff).toRadixString(16).padLeft(8, '0');
     return '${hex8(h0)}${hex8(h1)}${hex8(h2)}${hex8(h3)}${hex8(h4)}${hex8(h5)}${hex8(h6)}${hex8(h7)}';
   }
 
