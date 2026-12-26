@@ -7,6 +7,8 @@ self.onmessage = function (e) {
   if (data.type === 'start') {
     const intervalMs = Math.max(5000, Number(data.intervalMs) || 10000);
     if (timerId !== null) clearInterval(timerId);
+    // Emit an immediate tick so background state activates right away
+    self.postMessage({ type: 'tick', timestamp: Date.now() });
     timerId = setInterval(function () {
       self.postMessage({ type: 'tick', timestamp: Date.now() });
     }, intervalMs);

@@ -161,6 +161,61 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ],
                 ),
               ),
+              Container(
+                width: double.infinity,
+                color: widget.controller.notificationPermission == 'granted'
+                    ? const Color(0xFFECFDF5)
+                    : const Color(0xFFEFF6FF),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.controller.notificationPermission == 'granted'
+                          ? Icons.notifications_active_rounded
+                          : Icons.notifications_paused_rounded,
+                      size: 18,
+                      color: widget.controller.notificationPermission == 'granted'
+                          ? VanetColors.successGreen
+                          : VanetColors.primaryBlue,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.controller.notificationPermission == 'granted'
+                            ? 'Background alerts active • Runs even when minimized (${widget.controller.backgroundCycleCount} syncs)'
+                            : 'Enable background alerts to get traffic warnings when minimized',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: VanetColors.textDark,
+                        ),
+                      ),
+                    ),
+                    if (widget.controller.notificationPermission != 'granted')
+                      TextButton(
+                        onPressed: () async {
+                          final perm = await widget.controller
+                              .requestBackgroundNotificationPermission();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                perm == 'granted'
+                                    ? 'Background alerts enabled!'
+                                    : 'Notification permission: $perm',
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        child: const Text('Enable'),
+                      ),
+                  ],
+                ),
+              ),
               Expanded(
                 child: filteredIndices.isEmpty
                     ? Center(

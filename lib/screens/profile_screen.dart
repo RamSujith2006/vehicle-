@@ -650,6 +650,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const Divider(height: 1, color: VanetColors.border),
                             _buildIconSwitchTile(
+                              icon: Icons.notifications_active_rounded,
+                              iconBg: const Color(0xFFFEF3C7),
+                              iconColor: const Color(0xFFD97706),
+                              title: 'Background Alerts & Notifications',
+                              subtitle: c.backgroundNotificationsEnabled
+                                  ? 'Alert permission: ${c.notificationPermission} • Fires while minimized'
+                                  : 'Background OS notifications disabled',
+                              value: c.backgroundNotificationsEnabled,
+                              onChanged: (_) =>
+                                  c.toggleBackgroundNotifications(),
+                            ),
+                            const Divider(height: 1, color: VanetColors.border),
+                            _buildIconSwitchTile(
                               icon: Icons.location_on_rounded,
                               iconBg: const Color(0xFFEDE9FE),
                               iconColor: const Color(0xFF6D28D9),

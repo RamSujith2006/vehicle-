@@ -131,6 +131,7 @@ class VanetController extends ChangeNotifier {
     if (skipFirebaseInit) {
       _isCheckingSession = false;
     } else {
+      _notificationPermission = BackgroundRunnerService.notificationPermission;
       _initFirebaseAndLocation();
     }
   }
@@ -197,6 +198,8 @@ class VanetController extends ChangeNotifier {
 
   // Background Execution State
   bool _backgroundMonitoringEnabled = true;
+  bool _backgroundNotificationsEnabled = true;
+  String _notificationPermission = 'default';
   bool _isAppInBackground = false;
   bool _wakeLockActive = false;
   int _backgroundCycleCount = 0;
@@ -337,6 +340,38 @@ class VanetController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleBackgroundNotifications() {
+    _backgroundNotificationsEnabled = !_backgroundNotificationsEnabled;
+    if (_backgroundNotificationsEnabled) {
+      unawaited(requestBackgroundNotificationPermission());
+    }
+    notifyListeners();
+  }
+
+  Future<String> requestBackgroundNotificationPermission() async {
+    final perm = await BackgroundRunnerService.requestNotificationPermission();
+    _notificationPermission = perm;
+    _addLog('Background notification permission: $perm');
+    notifyListeners();
+    return perm;
+  }
+
+  void _emitBackgroundNotification({
+    required String title,
+    required String body,
+    String? tag,
+  }) {
+    if (!_backgroundNotificationsEnabled) return;
+    if (_skipFirebaseInit) return;
+    unawaited(
+      BackgroundRunnerService.showNotification(
+        title: title,
+        body: body,
+        tag: tag,
+      ),
+    );
+  }
+
   void _syncBackgroundRunner() {
     _bgHeartbeatTimer?.cancel();
     BackgroundRunnerService.stop();
@@ -465,6 +500,8 @@ class VanetController extends ChangeNotifier {
   bool get hasResolvedRealLocation => _hasResolvedRealLocation;
 
   bool get backgroundMonitoringEnabled => _backgroundMonitoringEnabled;
+  bool get backgroundNotificationsEnabled => _backgroundNotificationsEnabled;
+  String get notificationPermission => _notificationPermission;
   bool get isAppInBackground => _isAppInBackground;
   bool get wakeLockActive => _wakeLockActive;
   int get backgroundCycleCount => _backgroundCycleCount;
@@ -698,6 +735,12 @@ class VanetController extends ChangeNotifier {
             _addLog(
               'Question from ${val['fromName'] ?? val['fromEmail']}: "Traffic or not?"',
             );
+            _emitBackgroundNotification(
+              title: 'VANET Traffic Check',
+              body:
+                  '${val['fromName'] ?? 'Nearby driver'} asks: "Traffic or not?" on ${val['roadName'] ?? _primaryRoadName}',
+              tag: 'req-$id',
+            );
           }
         }
       });
@@ -784,6 +827,11 @@ class VanetController extends ChangeNotifier {
           _runPipelineInternal();
           _addLog(
             'Decrypted V2V message from $fromName: ${dec.decryptedContent ?? "Encrypted"}',
+          );
+          _emitBackgroundNotification(
+            title: 'Verified V2V Message',
+            body: '$fromName: ${dec.decryptedContent ?? "Encrypted update"}',
+            tag: alertId,
           );
         }
       });
@@ -1054,6 +1102,11 @@ class VanetController extends ChangeNotifier {
     _showVehicleInspector = false;
     _runPipelineInternal();
     _addLog('ALERT: $peerLabel replied YES (Traffic on $roadName)');
+    _emitBackgroundNotification(
+      title: 'Traffic Alert Confirmed',
+      body: '$peerLabel reported traffic ahead on $roadName',
+      tag: alertId,
+    );
     notifyListeners();
   }
 

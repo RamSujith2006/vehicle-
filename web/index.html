@@ -162,6 +162,64 @@
           }
         } catch (_) {}
       };
+
+      // Automatically re-acquire Wake Lock when returning to the app
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && wakeLock && wakeLock.released) {
+          window.vanetRequestWakeLock();
+        }
+      });
+
+      window.vanetIsDocumentHidden = function () {
+        return !!document.hidden;
+      };
+
+      window.vanetNotificationPermission = function () {
+        try {
+          if (!('Notification' in window)) return 'unsupported';
+          return Notification.permission || 'default';
+        } catch (_) {
+          return 'unsupported';
+        }
+      };
+
+      window.vanetRequestNotificationPermission = async function () {
+        try {
+          if (!('Notification' in window)) return 'unsupported';
+          if (Notification.permission === 'granted') return 'granted';
+          return await Notification.requestPermission();
+        } catch (_) {
+          return 'denied';
+        }
+      };
+
+      window.vanetShowBackgroundNotification = async function (title, body, tag) {
+        try {
+          if (!('Notification' in window) || Notification.permission !== 'granted') {
+            return false;
+          }
+          var opts = {
+            body: body || '',
+            icon: 'icons/Icon-192.png',
+            badge: 'icons/Icon-192.png',
+            tag: tag || ('vanet-' + Date.now()),
+            renotify: true
+          };
+          if ('serviceWorker' in navigator && navigator.serviceWorker.ready) {
+            try {
+              var reg = await navigator.serviceWorker.ready;
+              if (reg && reg.showNotification) {
+                await reg.showNotification(title || 'VANET LiveTrack', opts);
+                return true;
+              }
+            } catch (_) {}
+          }
+          new Notification(title || 'VANET LiveTrack', opts);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
     })();
   </script>
 </head>
