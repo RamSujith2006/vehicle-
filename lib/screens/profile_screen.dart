@@ -83,11 +83,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 switch (outcome) {
                   case PwaInstallOutcome.accepted:
                     statusText =
-                        'Installing TrafficSense GPS on your $target...';
+                        'Installing VANET LiveTrack on your $target...';
                     break;
                   case PwaInstallOutcome.alreadyInstalled:
                     statusText =
-                        'TrafficSense GPS is already installed on this $target.';
+                        'VANET LiveTrack is already installed on this $target.';
                     break;
                   case PwaInstallOutcome.dismissed:
                     statusText =
@@ -96,7 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   case PwaInstallOutcome.unavailable:
                     statusText = target == 'phone'
                         ? 'On Android Chrome tap Menu (⋮) → Install app. On iPhone Safari tap Share → Add to Home Screen.'
-                        : 'In Chrome or Edge, click the Install icon in the address bar or open Menu (⋮) → Cast, save, and share → Install TrafficSense GPS.';
+                        : 'In Chrome or Edge, click the Install icon in the address bar or open Menu (⋮) → Cast, save, and share → Install VANET LiveTrack.';
                     break;
                 }
               });
@@ -178,7 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Download TrafficSense GPS',
+                                  'Download VANET LiveTrack',
                                   style: TextStyle(
                                     fontSize: 16.5,
                                     fontWeight: FontWeight.w800,
@@ -500,7 +500,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Install TrafficSense GPS on your phone or desktop',
+                      'Install VANET LiveTrack on your phone or desktop',
                       style: TextStyle(
                         fontSize: 12,
                         color: VanetColors.textMuted,
@@ -638,25 +638,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: Column(
                           children: [
                             _buildIconSwitchTile(
-                              icon: Icons.verified_user_rounded,
-                              iconBg: const Color(0xFFE0E7FF),
-                              iconColor: const Color(0xFF4338CA),
-                              title: 'GPS Trajectory Data Consent',
-                              subtitle:
-                                  'Collect lat, lng, speed & timestamps from this device',
-                              value: c.gpsConsentEnabled,
-                              onChanged: (_) => c.toggleGpsConsent(),
-                            ),
-                            const Divider(height: 1, color: VanetColors.border),
-                            _buildIconSwitchTile(
-                              icon: Icons.notifications_active_rounded,
-                              iconBg: const Color(0xFFFEE2E2),
-                              iconColor: const Color(0xFFDC2626),
-                              title: 'Auto Congestion Alerts',
-                              subtitle:
-                                  'Alert on Heavy/Severe DBSCAN traffic zones',
-                              value: c.autoCongestionAlerts,
-                              onChanged: (_) => c.toggleAutoCongestionAlerts(),
+                              icon: Icons.sync_rounded,
+                              iconBg: const Color(0xFFDCFCE7),
+                              iconColor: const Color(0xFF15803D),
+                              title: 'Run Monitoring in Background',
+                              subtitle: c.backgroundMonitoringEnabled
+                                  ? 'Active (${c.backgroundCycleCount} bg cycles • Android FG service & Web Worker)'
+                                  : 'Paused when minimized',
+                              value: c.backgroundMonitoringEnabled,
+                              onChanged: (_) => c.toggleBackgroundMonitoring(),
                             ),
                             const Divider(height: 1, color: VanetColors.border),
                             _buildIconSwitchTile(
@@ -711,14 +701,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                     const SizedBox(height: 12),
 
-                    // Camera-Free Methodology Card
+                    // Background & Architecture Info Card
                     _buildCard(
                       padding: const EdgeInsets.all(14),
                       child: const Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            Icons.videocam_off_rounded,
+                            Icons.shield_rounded,
                             color: VanetColors.navyBar,
                             size: 22,
                           ),
@@ -728,7 +718,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Camera-Free Traffic Analysis',
+                                  'Real-Road VANET Security',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -737,7 +727,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 SizedBox(height: 3),
                                 Text(
-                                  'TrafficSense GPS analyzes consent-based mobile GPS trajectories and public datasets using DBSCAN density clustering instead of CCTV cameras or dedicated roadside sensors.',
+                                  'Uses live OpenStreetMap road data, runs in the background via Android Foreground Service / iOS Background Location / Web Worker, and secures V2V messages using SHA-256 + HSOA with Hybrid FrodoKEM-AEGIS-256X (High Threat) and ASCON-AEAD 128 (Low Threat).',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: VanetColors.textMuted,

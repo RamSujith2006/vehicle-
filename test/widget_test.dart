@@ -1,128 +1,94 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vehicle/main.dart';
-import 'package:vehicle/models/traffic_models.dart';
+import 'package:vehicle/models/vanet_data.dart';
 import 'package:vehicle/screens/connections_screen.dart';
 import 'package:vehicle/screens/notifications_screen.dart';
 import 'package:vehicle/screens/profile_screen.dart';
-import 'package:vehicle/services/clustering_service.dart';
-import 'package:vehicle/services/gps_dataset_service.dart';
+import 'package:vehicle/services/vanet_security_pipeline_service.dart';
 import 'package:vehicle/state/vanet_controller.dart';
 
 void main() {
-  test('DBSCAN ClusteringService detects slow congestion clusters and ignores fast noise', () {
-    final service = ClusteringService();
-    final now = DateTime.now();
-
-    final points = <GpsTrajectoryPoint>[
-      // Tight slow-moving cluster (6 vehicles around ~13.0827, 80.2707)
-      for (var i = 0; i < 6; i++)
-        GpsTrajectoryPoint(
-          id: 'slow_$i',
-          vehicleId: 'VEH-S$i',
-          latitude: 13.08270 + (i * 0.00010),
-          longitude: 80.27070 + ((i % 3) * 0.00010),
-          speedKmh: 6.5 + (i * 0.4),
-          timestamp: now.subtract(Duration(minutes: 10 - i)),
-          source: TrajectorySource.publicDataset,
-          roadName: 'Anna Salai Junction',
-        ),
-      // Fast free-flow scattered points far away
-      GpsTrajectoryPoint(
-        id: 'fast_1',
-        vehicleId: 'VEH-F1',
-        latitude: 13.0950,
-        longitude: 80.2850,
-        speedKmh: 48.0,
-        timestamp: now.subtract(const Duration(minutes: 5)),
-        source: TrajectorySource.publicDataset,
-        roadName: 'Outer Ring',
-      ),
-      GpsTrajectoryPoint(
-        id: 'fast_2',
-        vehicleId: 'VEH-F2',
-        latitude: 13.0980,
-        longitude: 80.2890,
-        speedKmh: 52.0,
-        timestamp: now.subtract(const Duration(minutes: 4)),
-        source: TrajectorySource.publicDataset,
-        roadName: 'Outer Ring',
-      ),
-    ];
-
-    final result = service.analyze(
-      points: points,
-      epsilonMeters: 120,
-      minPoints: 4,
-      slowSpeedThresholdKmh: 25,
+  test('SHA-256 and HSOA pipeline routes Low vs High threat accurately', () {
+    // Known FIPS 180-4 SHA-256 vector for "abc"
+    expect(
+      VanetSecurityPipelineService.sha256Hex('abc'),
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
 
-    expect(result.zones.length, 1);
-    final zone = result.zones.first;
-    expect(zone.vehicleCount, 6);
-    expect(zone.roadName, 'Anna Salai Junction');
-    expect(zone.avgSpeedKmh, lessThan(10));
-    expect(zone.severity, TrafficSeverity.severe);
-    expect(zone.densityPerKm2, greaterThan(0));
-    expect(result.summary.uniqueVehicles, 8);
-  });
-
-  test('GpsDatasetService parses custom CSV and JSON trajectory data', () {
-    final service = GpsDatasetService();
-
-    final csvRes = service.parseCustomData(GpsDatasetService.sampleCsvTemplate);
-    expect(csvRes.success, isTrue);
-    expect(csvRes.points.length, 7);
-    expect(csvRes.skippedRows, 0);
-
-    final jsonRes = service.parseCustomData('''
-      [
-        {"vehicle_id":"J1","lat":13.081,"lng":80.271,"speed_kmh":9.2,"road_name":"Mount Rd"},
-        {"vehicle_id":"J2","lat":999,"lng":80.271,"speed_kmh":12}
-      ]
-    ''');
-    expect(jsonRes.success, isTrue);
-    expect(jsonRes.points.length, 1);
-    expect(jsonRes.skippedRows, 1);
-
-    final exportedCsv = service.toCsv(csvRes.points);
-    expect(exportedCsv, contains('vehicle_id,latitude,longitude,speed_kmh'));
-    expect(exportedCsv, contains('VEH-101'));
-  });
-
-  test('Controller replay mode slices GPS trajectory points over time', () {
-    final controller = VanetController(
-      skipFirebaseInit: true,
-      autoLoadDefaultDataset: true,
+    final service = VanetSecurityPipelineService();
+    final telemetry = VehicleTelemetryRecord(
+      vehicleId: 'VEH001',
+      speedKmh: 65,
+      accelerationMs2: 2.5,
+      brakeActivated: false,
+      trafficInfo: 'Clear road',
+      emergencyMessage: 'None',
+      timestamp: DateTime.now(),
+      latitude: 13.0827,
+      longitude: 80.2707,
+      roadName: 'Anna Salai',
     );
 
-    final totalPts = controller.allTrajectoryPoints.length;
-    expect(totalPts, greaterThan(50));
-    expect(controller.congestionZones, isNotEmpty);
+    final lowRes = service.executePipeline(
+      telemetry: telemetry,
+      totalPackets: 20,
+      successfulMessages: 20,
+      failedMessages: 0,
+      anomalousPackets: 0,
+      emergencyActive: false,
+    );
+    expect(lowRes.isHighThreat, isFalse);
+    expect(lowRes.threatLevel, ThreatLevel.low);
+    expect(lowRes.authAlgorithmLabel, 'ASCON-AEAD 128');
+    expect(lowRes.selectedSessionKey.length, 32);
 
-    controller.setReplayProgress(0.30);
-    expect(controller.isReplayMode, isTrue);
-    expect(controller.activeTrajectoryPoints.length, lessThan(totalPts));
+    final highRes = service.executePipeline(
+      telemetry: telemetry,
+      totalPackets: 20,
+      successfulMessages: 12,
+      failedMessages: 6,
+      anomalousPackets: 4,
+      emergencyActive: true,
+    );
+    expect(highRes.isHighThreat, isTrue);
+    expect(highRes.threatLevel, ThreatLevel.high);
+    expect(highRes.authAlgorithmLabel, 'Hybrid FrodoKEM-AEGIS-256X');
+    expect(highRes.serverVerified, isTrue);
+    expect(highRes.keyRetrieved, isTrue);
+    expect(highRes.decryptionSuccess, isTrue);
+    expect(highRes.messageDelivered, isTrue);
+  });
 
-    controller.toggleReplayMode();
-    expect(controller.isReplayMode, isFalse);
-    expect(controller.activeTrajectoryPoints.length, totalPts);
+  test('Controller tracks background lifecycle state cleanly', () {
+    final controller = VanetController(skipFirebaseInit: true);
+    expect(controller.backgroundMonitoringEnabled, isTrue);
+    expect(controller.isAppInBackground, isFalse);
+
+    controller.onAppLifecycleChanged(AppLifecycleState.paused);
+    expect(controller.isAppInBackground, isTrue);
+
+    controller.onAppLifecycleChanged(AppLifecycleState.resumed);
+    expect(controller.isAppInBackground, isFalse);
+
+    controller.toggleBackgroundMonitoring();
+    expect(controller.backgroundMonitoringEnabled, isFalse);
     controller.dispose();
   });
 
   testWidgets(
-    'TrafficSense GPS end-to-end flow: Login, Map, Analyze/Datasets/Peers, Alerts, Settings',
+    'VANET LiveTrack real-road flow: Login, Map, Pipeline/Roads/Peers, Alerts, Settings',
     (WidgetTester tester) async {
       await tester.pumpWidget(
         const VanetApp(skipFirebaseInit: true),
       );
       await tester.pump();
 
-      // 1. Login screen shows TrafficSense GPS branding & consent message
-      expect(find.text('TrafficSense GPS'), findsOneWidget);
-      expect(find.text('No CCTV Needed'), findsOneWidget);
-      expect(find.text('DBSCAN Clustering'), findsOneWidget);
-      expect(find.text('Explore Public GPS Datasets (Demo)'), findsOneWidget);
+      // 1. Login screen shows real-road, background, and SHA-256 + HSOA highlights
+      expect(find.text('VANET LiveTrack'), findsOneWidget);
+      expect(find.text('Real OSM Roads'), findsOneWidget);
+      expect(find.text('Background Active'), findsOneWidget);
+      expect(find.text('SHA-256 + HSOA'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Gmail'),
@@ -138,37 +104,40 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
       await tester.pumpAndSettle();
 
-      // 2. Map tab shows TrafficSense GPS legend & ready state
-      expect(find.text('TrafficSense GPS'), findsOneWidget);
-      expect(find.text('Free'), findsOneWidget);
-      expect(find.text('Heavy'), findsOneWidget);
-      expect(find.text('Severe'), findsOneWidget);
-      expect(find.text('Ready for GPS Traffic Analysis'), findsOneWidget);
+      // 2. Map shows BG LIVE & active lightweight auth badge
+      expect(find.text('BG LIVE'), findsOneWidget);
+      expect(find.text('ASCON-AEAD 128'), findsOneWidget);
 
-      // 3. Navigate to Analyze tab -> switch through Datasets & Peer GPS
-      await tester.tap(find.text('Analyze'));
+      // 3. Navigate to Roads tab -> verify full architecture pipeline stages
+      await tester.tap(find.text('Roads'));
       await tester.pumpAndSettle();
-      expect(find.text('Traffic Analysis & Data'), findsOneWidget);
-      expect(find.text('Avg Vehicle Speed'), findsOneWidget);
-      expect(find.text('Traffic Density'), findsOneWidget);
-
-      // Load a public GPS dataset from Datasets sub-tab
-      await tester.tap(find.text('Datasets'));
-      await tester.pumpAndSettle();
-      expect(find.text('Public GPS Trajectory Datasets'), findsOneWidget);
+      expect(find.text('Real Roads & Security'), findsOneWidget);
+      expect(find.text('1. Data Collection (Live Vehicle Telemetry)'), findsOneWidget);
+      expect(find.text('2. Trust Score Calculation'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Load & Analyze').first,
+        find.text('3. SHA-256 & HSOA Key Generation'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Load & Analyze').first);
+      expect(find.text('3. SHA-256 & HSOA Key Generation'), findsOneWidget);
+
+      // Test switching to High Threat -> Hybrid FrodoKEM-AEGIS-256X
+      await tester.scrollUntilVisible(
+        find.text('Test High Threat'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Test High Threat'));
       await tester.pumpAndSettle();
+      expect(find.text('Hybrid FrodoKEM-AEGIS-256X'), findsOneWidget);
 
-      // Returned automatically to AI Analytics showing detected clusters
-      expect(find.text('DBSCAN Clustering Controls'), findsOneWidget);
+      // Switch to Real Roads sub-tab
+      await tester.tap(find.text('Real Roads (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('No real road segments loaded yet'), findsOneWidget);
 
-      // Switch to Peer GPS sub-tab and invite a peer
-      await tester.tap(find.text('Peer GPS'));
+      // Switch to Peers sub-tab and send an invitation
+      await tester.tap(find.text('Peers'));
       await tester.pumpAndSettle();
       expect(find.text('Your Gmail: driver.a@gmail.com'), findsOneWidget);
 
@@ -184,26 +153,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Priya Car'), findsOneWidget);
 
-      // 4. Alerts tab shows auto-generated congestion alerts from loaded dataset
+      // 4. Alerts tab starts empty
       await tester.tap(find.text('Alerts'));
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(find.text('AI Zones'), findsOneWidget);
+      expect(find.text('No real-time alerts yet'), findsOneWidget);
 
-      // 5. Settings tab shows consent controls, camera-free card, Download App & Log Out
+      // 5. Settings tab shows background toggle & security architecture card
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Settings & Profile'), findsOneWidget);
-      expect(find.text('GPS Trajectory Data Consent'), findsOneWidget);
-      expect(find.text('Auto Congestion Alerts'), findsOneWidget);
+      expect(find.text('Run Monitoring in Background'), findsOneWidget);
 
-      final cameraFreeTitle = find.text('Camera-Free Traffic Analysis');
+      final infoTitle = find.text('Real-Road VANET Security');
       await tester.scrollUntilVisible(
-        cameraFreeTitle,
+        infoTitle,
         250,
         scrollable: find.byType(Scrollable).last,
       );
-      expect(cameraFreeTitle, findsOneWidget);
+      expect(infoTitle, findsOneWidget);
 
       final logoutButton = find.widgetWithText(OutlinedButton, 'Log Out');
       await tester.scrollUntilVisible(
@@ -219,7 +186,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
       await tester.pumpAndSettle();
-      expect(find.text('TrafficSense GPS'), findsOneWidget);
+      expect(find.text('VANET LiveTrack'), findsOneWidget);
     },
   );
 
@@ -277,7 +244,7 @@ void main() {
       await tester.tap(downloadButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Download TrafficSense GPS'), findsOneWidget);
+      expect(find.text('Download VANET LiveTrack'), findsOneWidget);
       expect(find.text('Phone (Android & iPhone)'), findsOneWidget);
       expect(find.text('Desktop (Windows / Mac / Linux)'), findsOneWidget);
     },
@@ -331,7 +298,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.alerts, isEmpty);
-      expect(find.text('No congestion alerts yet'), findsOneWidget);
+      expect(find.text('No real-time alerts yet'), findsOneWidget);
     },
   );
 }

@@ -7,7 +7,16 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Vehicle</string>
+	<string>VANET LiveTrack</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>VANET LiveTrack needs your location to display your vehicle on real roads and share live traffic status with accepted drivers.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>VANET LiveTrack uses background location to keep V2V road monitoring and traffic alerts active when the app is minimized.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

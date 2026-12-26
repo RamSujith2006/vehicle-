@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
-import 'analytics_screen.dart';
 import 'login_screen.dart';
 import 'map_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
+import 'roads_security_screen.dart';
 
 class VanetShell extends StatefulWidget {
   const VanetShell({super.key, required this.controller});
@@ -16,9 +16,26 @@ class VanetShell extends StatefulWidget {
   State<VanetShell> createState() => _VanetShellState();
 }
 
-class _VanetShellState extends State<VanetShell> {
+class _VanetShellState extends State<VanetShell> with WidgetsBindingObserver {
   int _currentTab = 0;
   bool _wasLoggedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.controller.onAppLifecycleChanged(state);
+  }
 
   void _setTab(int index) {
     setState(() => _currentTab = index);
@@ -47,7 +64,7 @@ class _VanetShellState extends State<VanetShell> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'TrafficSense GPS',
+                    'VANET LiveTrack',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -90,7 +107,7 @@ class _VanetShellState extends State<VanetShell> {
                 onOpenConnectTab: () => _setTab(1),
                 onNavigateTab: _setTab,
               ),
-              AnalyticsScreen(
+              RoadsSecurityScreen(
                 controller: widget.controller,
                 onOpenMap: () => _setTab(0),
                 onOpenAlerts: () => _setTab(2),
@@ -158,14 +175,14 @@ class _VanetShellState extends State<VanetShell> {
                     icon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.analytics_outlined),
+                      child: const Icon(Icons.alt_route_outlined),
                     ),
                     selectedIcon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.analytics_rounded),
+                      child: const Icon(Icons.alt_route_rounded),
                     ),
-                    label: 'Analyze',
+                    label: 'Roads',
                   ),
                   NavigationDestination(
                     icon: Badge(

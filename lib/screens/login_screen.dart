@@ -89,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'TrafficSense GPS',
+                'VANET LiveTrack',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 26,
@@ -99,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Intelligent Traffic Monitoring & AI Congestion Analysis',
+                'Real-Road V2V Monitoring & Adaptive Security',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
@@ -112,9 +112,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  _featurePill(Icons.videocam_off_outlined, 'No CCTV Needed'),
-                  _featurePill(Icons.hub_outlined, 'DBSCAN Clustering'),
-                  _featurePill(Icons.gps_fixed_rounded, 'Consent GPS'),
+                  _featurePill(Icons.add_road_rounded, 'Real OSM Roads'),
+                  _featurePill(Icons.sync_rounded, 'Background Active'),
+                  _featurePill(Icons.shield_rounded, 'SHA-256 + HSOA'),
                 ],
               ),
               const SizedBox(height: 16),
@@ -211,22 +211,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : Text(_isRegister ? 'Create Account' : 'Sign In'),
                     ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => widget.controller.signInAsGuestAnalyst(),
-                      icon: const Icon(Icons.explore_rounded, size: 18),
-                      label: const Text('Explore Public GPS Datasets (Demo)'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: VanetColors.navyBar,
-                        side: const BorderSide(color: Color(0xFFBFDBFE)),
-                        minimumSize: const Size(double.infinity, 44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -250,7 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Explicit Consent: TrafficSense GPS only collects latitude, longitude, speed, and timestamps when consent is enabled — zero CCTV cameras or roadside sensors required.',
+                        'LiveTrack uses real OpenStreetMap road data, runs continuously in the background when enabled, and protects V2V messages using SHA-256 + HSOA with FrodoKEM-AEGIS-256X / ASCON-AEAD 128.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: VanetColors.textDark,

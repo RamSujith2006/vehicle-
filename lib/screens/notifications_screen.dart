@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import '../models/traffic_models.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
 import '../widgets/satellite_map_view.dart';
 import 'alert_details_screen.dart';
 
-enum _AlertFilter { all, aiZones, warnings, resolved }
+enum _AlertFilter { all, warnings, resolved }
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
@@ -94,10 +93,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         final allAlerts = widget.controller.alerts;
         final filteredIndices = <int>[];
         for (int i = 0; i < allAlerts.length; i++) {
-          final item = allAlerts[i];
-          final sev = item.severity;
+          final sev = allAlerts[i].severity;
           if (_filter == _AlertFilter.all ||
-              (_filter == _AlertFilter.aiZones && item.isAiCongestionAlert) ||
               (_filter == _AlertFilter.warnings &&
                   sev != VanetAlertSeverity.resolved) ||
               (_filter == _AlertFilter.resolved &&
@@ -154,19 +151,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   horizontal: 14,
                   vertical: 8,
                 ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _filterChip('All', _AlertFilter.all),
-                      const SizedBox(width: 8),
-                      _filterChip('AI Zones', _AlertFilter.aiZones),
-                      const SizedBox(width: 8),
-                      _filterChip('Warnings', _AlertFilter.warnings),
-                      const SizedBox(width: 8),
-                      _filterChip('Resolved', _AlertFilter.resolved),
-                    ],
-                  ),
+                child: Row(
+                  children: [
+                    _filterChip('All', _AlertFilter.all),
+                    const SizedBox(width: 8),
+                    _filterChip('Warnings', _AlertFilter.warnings),
+                    const SizedBox(width: 8),
+                    _filterChip('Resolved', _AlertFilter.resolved),
+                  ],
                 ),
               ),
               Expanded(
@@ -184,7 +176,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ),
                               SizedBox(height: 12),
                               Text(
-                                'No congestion alerts yet',
+                                'No real-time alerts yet',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
@@ -193,7 +185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ),
                               SizedBox(height: 6),
                               Text(
-                                'Alerts are generated automatically when DBSCAN clustering detects congested road sections or when a connected driver confirms traffic.',
+                                'Alerts appear automatically when a connected Gmail driver replies YES to "Traffic or not?".',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13.5,
@@ -243,7 +235,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       children: [
                                         _SeverityIcon(
                                           isResolved: isResolved,
-                                          accentColor: alert.trafficSeverity?.color,
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
@@ -402,10 +393,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 }
 
 class _SeverityIcon extends StatelessWidget {
-  const _SeverityIcon({required this.isResolved, this.accentColor});
+  const _SeverityIcon({required this.isResolved});
 
   final bool isResolved;
-  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -421,17 +411,16 @@ class _SeverityIcon extends StatelessWidget {
       );
     }
 
-    final color = accentColor ?? VanetColors.warningOrange;
     return Container(
       width: 30,
       height: 30,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: VanetColors.warningOrange.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Icon(
+      child: const Icon(
         Icons.warning_rounded,
-        color: color,
+        color: VanetColors.warningOrange,
         size: 20,
       ),
     );

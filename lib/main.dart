@@ -34,7 +34,7 @@ class _VanetAppState extends State<VanetApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TrafficSense GPS',
+      title: 'VANET LiveTrack',
       debugShowCheckedModeBanner: false,
       theme: VanetTheme.lightTheme,
       home: VanetShell(controller: _controller),

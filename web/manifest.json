@@ -1,11 +1,11 @@
 {
-    "name": "TrafficSense GPS",
-    "short_name": "TrafficSense",
+    "name": "VANET LiveTrack",
+    "short_name": "LiveTrack",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0A3984",
     "theme_color": "#1456C6",
-    "description": "Intelligent GPS Trajectory Traffic Monitoring & AI Congestion Analysis",
+    "description": "Real-Road VANET Monitoring with Background GPS & Adaptive Security",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

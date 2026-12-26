@@ -545,12 +545,36 @@ class FirebaseSyncService {
 
   Stream<Position>? getDeviceGpsStream() {
     try {
-      return Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
+      LocationSettings settings;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        settings = AndroidSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 5,
-        ),
-      );
+          intervalDuration: const Duration(seconds: 5),
+          foregroundNotificationConfig: const ForegroundNotificationConfig(
+            notificationTitle: 'VANET LiveTrack Active',
+            notificationText:
+                'Monitoring real road GPS & V2V security in the background',
+            enableWakeLock: true,
+            setOngoing: true,
+          ),
+        );
+      } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        settings = AppleSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+          allowBackgroundLocationUpdates: true,
+          showBackgroundLocationIndicator: true,
+          pauseLocationUpdatesAutomatically: false,
+        );
+      } else {
+        settings = const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        );
+      }
+
+      return Geolocator.getPositionStream(locationSettings: settings);
     } catch (_) {
       return null;
     }
