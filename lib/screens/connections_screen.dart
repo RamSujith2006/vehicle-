@@ -17,6 +17,13 @@ class ConnectionsScreen extends StatelessWidget {
   final VoidCallback onOpenAlerts;
   final bool embedded;
 
+  String _formatStopped(int seconds) {
+    if (seconds < 60) return '${seconds}s';
+    final mins = seconds ~/ 60;
+    final rem = seconds % 60;
+    return rem == 0 ? '${mins}m' : '${mins}m ${rem}s';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -28,7 +35,7 @@ class ConnectionsScreen extends StatelessWidget {
         final body = ListView(
           padding: const EdgeInsets.all(14),
           children: [
-            // Auto-Connected Live Mesh Status Banner (no requests / invitations!)
+            // Auto-Connected Live Mesh & 1-Minute Auto-Traffic Status Banner
             Container(
               decoration: BoxDecoration(
                 color: VanetColors.softBlueBg,
@@ -66,7 +73,7 @@ class ConnectionsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'You: ${c.userEmail} • Everyone using this app is automatically connected — no invitations or requests needed.',
+                          'You: ${c.userEmail} • Any vehicle staying in the same place for 1 minute is automatically marked as Traffic — no need to ask.',
                           style: const TextStyle(
                             fontSize: 12,
                             color: VanetColors.textDark,
@@ -82,49 +89,13 @@ class ConnectionsScreen extends StatelessWidget {
 
             const SizedBox(height: 14),
 
-            // Header + Ask All button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Online Vehicles (${peers.length})',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: VanetColors.textDark,
-                    ),
-                  ),
-                ),
-                if (peers.isNotEmpty)
-                  FilledButton.icon(
-                    onPressed: () async {
-                      final count = await c.sendTrafficRequestToAllPeers();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Asked all $count connected vehicle(s): "Traffic or not?"',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.campaign_rounded, size: 18),
-                    label: Text('Ask All (${peers.length})'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: VanetColors.primaryBlue,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-              ],
+            Text(
+              'Online Vehicles (${peers.length})',
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: VanetColors.textDark,
+              ),
             ),
             const SizedBox(height: 8),
 
@@ -147,40 +118,6 @@ class ConnectionsScreen extends StatelessWidget {
               )
             else
               ...peers.map((peer) => _buildConnectedCard(context, c, peer)),
-
-            // Incoming "Traffic or Not?" questions
-            if (c.incomingTrafficRequests.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              const Text(
-                'Incoming Traffic Questions',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: VanetColors.textDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...c.incomingTrafficRequests.map(
-                (req) => _buildIncomingTrafficCard(context, c, req),
-              ),
-            ],
-
-            // Outgoing "Traffic or Not?" requests
-            if (c.outgoingTrafficRequests.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              const Text(
-                'Sent "Traffic or Not?" Requests',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: VanetColors.textDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...c.outgoingTrafficRequests.map(
-                (req) => _buildOutgoingTrafficCard(req),
-              ),
-            ],
           ],
         );
 
@@ -210,249 +147,95 @@ class ConnectionsScreen extends StatelessWidget {
     VanetController c,
     ConnectionRecord peer,
   ) {
-    final sharing = peer.peerSharingEnabled;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: sharing
-              ? VanetColors.successGreen.withValues(alpha: 0.45)
-              : VanetColors.border,
-        ),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: sharing
-                      ? VanetColors.successGreenSoft
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.directions_car_filled_rounded,
-                  color: sharing
-                      ? VanetColors.successGreen
-                      : VanetColors.textMuted,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      peer.peerName,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: VanetColors.textDark,
-                      ),
-                    ),
-                    Text(
-                      '${peer.peerEmail} • ${sharing ? "Live GPS (${peer.peerSpeedKmh} km/h)" : "GPS paused"}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: VanetColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(
-                  Icons.map_outlined,
-                  color: VanetColors.primaryBlue,
-                ),
-                tooltip: 'See on map',
-                onPressed: onOpenMap,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await c.sendTrafficRequestToPeer(peer);
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Asked ${peer.peerName}: "Traffic or not?"'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            icon: const Icon(Icons.traffic_rounded, size: 18),
-            label: const Text('Ask Traffic or Not?'),
-          ),
-        ],
-      ),
-    );
-  }
+    final stoppedSec = c.stationarySecondsFor(peer.peerEmail);
+    final inTraffic = c.isVehicleInTraffic(peer.peerEmail);
+    final accent = inTraffic
+        ? VanetColors.alertRed
+        : (stoppedSec >= 20
+            ? VanetColors.warningAmber
+            : VanetColors.successGreen);
 
-  Widget _buildOutgoingTrafficCard(TrafficCheckRequest req) {
-    final isPending = req.status == 'pending';
-    final isYes = req.status == 'yes_traffic';
+    final statusLabel = inTraffic
+        ? 'TRAFFIC • Stopped ${_formatStopped(stoppedSec)}'
+        : (stoppedSec >= 10
+            ? 'Stopped ${_formatStopped(stoppedSec)} / 1m'
+            : 'Moving • ${peer.peerSpeedKmh} km/h');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: isYes ? const Color(0xFFFFF7ED) : Colors.white,
+        color: inTraffic ? const Color(0xFFFEF2F2) : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isYes ? VanetColors.warningOrange : VanetColors.border,
+          color: accent.withValues(alpha: inTraffic ? 0.65 : 0.45),
+          width: inTraffic ? 1.5 : 1.0,
         ),
       ),
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'To ${req.toEmail}',
-                  overflow: TextOverflow.ellipsis,
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              inTraffic
+                  ? Icons.traffic_rounded
+                  : Icons.directions_car_filled_rounded,
+              color: accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  peer.peerName,
                   style: const TextStyle(
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
                     color: VanetColors.textDark,
                   ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isPending
-                      ? VanetColors.softBlueBg
-                      : (isYes
-                          ? VanetColors.warningOrange.withValues(alpha: 0.15)
-                          : VanetColors.successGreenSoft),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isPending
-                      ? 'Waiting reply'
-                      : (isYes ? 'YES: Traffic!' : 'NO: Clear'),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: isPending
-                        ? VanetColors.primaryBlue
-                        : (isYes
-                            ? VanetColors.warningOrange
-                            : VanetColors.successGreen),
+                Text(
+                  peer.peerEmail,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: VanetColors.textMuted,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Road: ${req.roadName}',
-            style: const TextStyle(fontSize: 13, color: VanetColors.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildIncomingTrafficCard(
-    BuildContext context,
-    VanetController c,
-    TrafficCheckRequest req,
-  ) {
-    final isPending = req.status == 'pending';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: VanetColors.highlightCardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${req.fromName} asks: "Traffic or not?"',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-              color: VanetColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            'Location: ${req.roadName}',
-            style: const TextStyle(fontSize: 13, color: VanetColors.textMuted),
-          ),
-          const SizedBox(height: 10),
-          if (isPending)
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      await c.answerIncomingTrafficQuestion(
-                        req.id,
-                        hasTraffic: true,
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Replied YES — Traffic alert sent to requester!',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: VanetColors.warningOrange,
-                      minimumSize: const Size(0, 42),
-                    ),
-                    child: const Text('YES (Traffic)'),
+                const SizedBox(height: 5),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => c.answerIncomingTrafficQuestion(
-                      req.id,
-                      hasTraffic: false,
+                  child: Text(
+                    statusLabel,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
                     ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 42),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: const Text('NO (Clear)'),
                   ),
                 ),
               ],
-            )
-          else
-            Text(
-              req.status == 'yes_traffic'
-                  ? 'You replied: YES (Traffic alert sent)'
-                  : 'You replied: NO (Road clear)',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: req.status == 'yes_traffic'
-                    ? VanetColors.warningOrange
-                    : VanetColors.successGreen,
-              ),
             ),
+          ),
+          IconButton(
+            icon: const Icon(
+              Icons.map_outlined,
+              color: VanetColors.primaryBlue,
+            ),
+            tooltip: 'See on map',
+            onPressed: onOpenMap,
+          ),
         ],
       ),
     );

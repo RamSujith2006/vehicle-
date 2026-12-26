@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vehicle/main.dart';
@@ -154,8 +155,33 @@ void main() {
     },
   );
 
+  test('Vehicle stopped at same location for 1 minute is automatically marked as Traffic', () {
+    final controller = VanetController(skipFirebaseInit: true);
+    const spot = LatLng(13.0827, 80.2707);
+
+    controller.simulateStationaryForTest(
+      emailOrId: 'lava129g@gmail.com',
+      name: 'lava129g',
+      position: spot,
+      secondsStopped: 30,
+    );
+    expect(controller.isVehicleInTraffic('lava129g@gmail.com'), isFalse);
+    expect(controller.alerts, isEmpty);
+
+    controller.simulateStationaryForTest(
+      emailOrId: 'lava129g@gmail.com',
+      name: 'lava129g',
+      position: spot,
+      secondsStopped: 65,
+    );
+    expect(controller.isVehicleInTraffic('lava129g@gmail.com'), isTrue);
+    expect(controller.alerts.length, 1);
+    expect(controller.alerts.first.title, contains('Auto Traffic Detected'));
+    controller.dispose();
+  });
+
   testWidgets(
-    'Ask All button on ConnectionsScreen broadcasts traffic question to every connected peer',
+    'ConnectionsScreen shows online vehicles with automatic 1-min traffic detection and no Ask buttons',
     (WidgetTester tester) async {
       final controller = VanetController(skipFirebaseInit: true);
       await tester.pumpWidget(
@@ -169,20 +195,11 @@ void main() {
       );
       await controller.invitePeerByEmail(email: 'ram@gmail.com', name: 'Ram');
       await controller.invitePeerByEmail(email: 'sam@gmail.com', name: 'Sam');
-      for (final conn in List.of(controller.connections)) {
-        await controller.acceptConnection(conn.id);
-      }
       await tester.pumpAndSettle();
 
-      expect(find.text('Ask All (2)'), findsOneWidget);
-      await tester.tap(find.text('Ask All (2)'));
-      await tester.pumpAndSettle();
-
-      expect(controller.outgoingTrafficRequests.length, 2);
-      expect(
-        find.text('Asked all 2 connected vehicle(s): "Traffic or not?"'),
-        findsOneWidget,
-      );
+      expect(find.text('Online Vehicles (2)'), findsOneWidget);
+      expect(find.text('Ask Traffic or Not?'), findsNothing);
+      expect(find.text('Ask All (2)'), findsNothing);
     },
   );
 

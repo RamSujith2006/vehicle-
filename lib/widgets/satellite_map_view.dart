@@ -205,58 +205,25 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
                 maxZoom: 19,
               ),
 
-            // Real OpenStreetMap / OSRM Road Polylines + V2V peer links
-            PolylineLayer(
-              polylines: [
-                if (widget.trafficEnabled && widget.realRoads.isNotEmpty)
-                  ...widget.realRoads.map((road) {
-                    final pts = List.generate(
-                      road.lats.length,
-                      (i) => LatLng(road.lats[i], road.lngs[i]),
-                    );
-                    final isSelected = road.id == widget.selectedRoadId;
-                    return Polyline(
-                      points: pts,
-                      color: isSelected
-                          ? const Color(0xFF2563EB)
-                          : (road.roadType == 'primary' ||
-                                  road.roadType == 'trunk' ||
-                                  road.roadType == 'motorway'
-                              ? const Color(0xFF22C55E).withValues(alpha: 0.72)
-                              : const Color(0xFF38BDF8).withValues(alpha: 0.48)),
-                      strokeWidth: isSelected ? 5.5 : 3.2,
-                    );
-                  })
-                else ...[
-                  if (widget.trafficEnabled && widget.primaryRoute.length >= 2)
-                    Polyline(
-                      points: widget.primaryRoute,
-                      color: const Color(0xFF22C55E).withValues(alpha: 0.55),
-                      strokeWidth: 4.0,
-                    ),
-                  if (widget.trafficEnabled &&
-                      widget.secondaryRoute.length >= 2)
-                    Polyline(
-                      points: widget.secondaryRoute,
-                      color: const Color(0xFF3B82F6).withValues(alpha: 0.50),
-                      strokeWidth: 3.5,
-                    ),
-                ],
-                if (widget.showV2VLinks && widget.vehicles.length > 1)
-                  ...List.generate(widget.vehicles.length, (i) {
-                    if (i == widget.selectedVehicleIndex) {
-                      return Polyline(points: const [], strokeWidth: 0);
-                    }
-                    final v = widget.vehicles[i];
-                    return Polyline(
-                      points: [selectedPos, v.position],
-                      color: const Color(0xFF22C55E).withValues(alpha: 0.85),
-                      strokeWidth: 2.4,
-                      pattern: const StrokePattern.dotted(),
-                    );
-                  }).where((p) => p.points.isNotEmpty),
-              ],
-            ),
+            // Keep only subtle V2V link lines when multiple online vehicles are present
+            if (widget.showV2VLinks && widget.vehicles.length > 1)
+              PolylineLayer(
+                polylines: List.generate(widget.vehicles.length, (i) {
+                  if (i == widget.selectedVehicleIndex) {
+                    return Polyline(points: const [], strokeWidth: 0);
+                  }
+                  final v = widget.vehicles[i];
+                  return Polyline(
+                    points: [selectedPos, v.position],
+                    color: (v.isInTraffic
+                            ? VanetColors.alertRed
+                            : const Color(0xFF22C55E))
+                        .withValues(alpha: 0.78),
+                    strokeWidth: 2.2,
+                    pattern: const StrokePattern.dotted(),
+                  );
+                }).where((p) => p.points.isNotEmpty).toList(),
+              ),
 
             // Real Vehicles (Your GPS + Live Connected Peers) & Optional Active Alert Pin
             MarkerLayer(
@@ -329,7 +296,9 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.94),
+                                color: v.isInTraffic
+                                    ? VanetColors.alertRed
+                                    : Colors.white.withValues(alpha: 0.94),
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: [
                                   BoxShadow(
@@ -339,13 +308,17 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
                                 ],
                               ),
                               child: Text(
-                                v.isSelf ? 'You' : v.name,
+                                v.isInTraffic
+                                    ? '${v.isSelf ? "You" : v.name} • TRAFFIC'
+                                    : (v.isSelf ? 'You' : v.name),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: VanetColors.textDark,
+                                  color: v.isInTraffic
+                                      ? Colors.white
+                                      : VanetColors.textDark,
                                 ),
                               ),
                             ),

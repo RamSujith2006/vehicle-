@@ -14,8 +14,24 @@ import '../services/key_retrieval_service.dart';
 import '../services/message_service.dart';
 import '../services/real_location_service.dart';
 import '../services/vanet_security_pipeline_service.dart';
+import '../theme/vanet_theme.dart';
 
 enum VanetAlertSeverity { warning, failed, resolved }
+
+class _StationaryTracker {
+  LatLng anchor;
+  DateTime since;
+  bool alerted = false;
+  String name;
+  String roadName;
+
+  _StationaryTracker({
+    required this.anchor,
+    required this.since,
+    required this.name,
+    required this.roadName,
+  });
+}
 
 class RealVehicleNode {
   final String id;
@@ -31,6 +47,8 @@ class RealVehicleNode {
   final AuthMethod authMethod;
   final int packetsSent;
   final String roadName;
+  final int stationarySeconds;
+  final bool isInTraffic;
 
   const RealVehicleNode({
     required this.id,
@@ -46,6 +64,8 @@ class RealVehicleNode {
     required this.authMethod,
     required this.packetsSent,
     required this.roadName,
+    this.stationarySeconds = 0,
+    this.isInTraffic = false,
   });
 }
 
@@ -132,6 +152,7 @@ class VanetController extends ChangeNotifier {
       _isCheckingSession = false;
     } else {
       _notificationPermission = BackgroundRunnerService.notificationPermission;
+      _startStationaryMonitor();
       _initFirebaseAndLocation();
     }
   }
@@ -211,8 +232,13 @@ class VanetController extends ChangeNotifier {
   late VanetPipelineSnapshot _pipeline;
 
   static const int _onlineFreshnessMs = 60 * 1000; // 60 seconds
+  static const int autoTrafficSeconds = 60; // 1 minute stationary -> Traffic!
+  static const double stationaryRadiusMeters = 15.0;
+  static const Distance _geoDistance = Distance();
 
   final Map<String, Map<String, dynamic>> _rawPeerLocations = {};
+  final Map<String, _StationaryTracker> _stationaryTrackers = {};
+  Timer? _stationaryCheckTimer;
   List<ConnectionRecord> _connections = [];
   final List<TrafficCheckRequest> _outgoingTrafficRequests = [];
   final List<TrafficCheckRequest> _incomingTrafficRequests = [];
@@ -381,6 +407,7 @@ class VanetController extends ChangeNotifier {
 
   void _syncBackgroundRunner() {
     _bgHeartbeatTimer?.cancel();
+    _stationaryCheckTimer?.cancel();
     BackgroundRunnerService.stop();
 
     if (_skipFirebaseInit || !_backgroundMonitoringEnabled || !_isMonitoring) {
@@ -412,6 +439,188 @@ class VanetController extends ChangeNotifier {
       const Duration(seconds: 15),
       (_) => _performBackgroundTick(),
     );
+  }
+
+  void _startStationaryMonitor() {
+    _stationaryCheckTimer?.cancel();
+    _stationaryCheckTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _evaluateStationaryTraffic(),
+    );
+  }
+
+  /// Checks every live vehicle (self + online peers).
+  /// If a vehicle remains within 15m of the same spot for >= 60s (1 minute),
+  /// it is automatically marked as TRAFFIC and an alert is created.
+  void _evaluateStationaryTraffic({DateTime? nowOverride}) {
+    if (!_isLoggedIn || !_isMonitoring) return;
+    final now = nowOverride ?? DateTime.now();
+    var changed = false;
+
+    final selfKey = FirebaseSyncService.emailKey(
+      _userEmail.isEmpty ? 'VEH001' : _userEmail,
+    );
+    final activeKeys = <String>{selfKey};
+
+    // Update self tracker if we have a real GPS position (or resolved map center)
+    if (_hasResolvedRealLocation || _userGpsLocation != null) {
+      final selfPos = _userGpsLocation ?? _mapCenter;
+      if (_updateTracker(
+        key: selfKey,
+        name: _userName.isEmpty ? 'Your Vehicle' : _userName,
+        roadName: _primaryRoadName,
+        position: selfPos,
+        now: now,
+      )) {
+        changed = true;
+      }
+    }
+
+    // Update every online peer tracker
+    for (final conn in _connections) {
+      if (!conn.peerSharingEnabled || conn.peerLocation == null) continue;
+      final peerKey = FirebaseSyncService.emailKey(conn.peerEmail);
+      activeKeys.add(peerKey);
+      if (_updateTracker(
+        key: peerKey,
+        name: conn.peerName,
+        roadName: _primaryRoadName,
+        position: conn.peerLocation!,
+        now: now,
+      )) {
+        changed = true;
+      }
+    }
+
+    // Prune trackers for offline peers
+    _stationaryTrackers.removeWhere((k, _) => !activeKeys.contains(k));
+
+    if (changed) {
+      _runPipelineInternal();
+      notifyListeners();
+    } else if (_stationaryTrackers.isNotEmpty) {
+      notifyListeners();
+    }
+  }
+
+  bool _updateTracker({
+    required String key,
+    required String name,
+    required String roadName,
+    required LatLng position,
+    required DateTime now,
+  }) {
+    final existing = _stationaryTrackers[key];
+    if (existing == null) {
+      _stationaryTrackers[key] = _StationaryTracker(
+        anchor: position,
+        since: now,
+        name: name,
+        roadName: roadName,
+      );
+      return false;
+    }
+
+    final movedMeters = _geoDistance.as(
+      LengthUnit.Meter,
+      existing.anchor,
+      position,
+    );
+
+    if (movedMeters > stationaryRadiusMeters) {
+      // Vehicle moved! Reset stationary timer
+      final wasAlerted = existing.alerted;
+      existing.anchor = position;
+      existing.since = now;
+      existing.alerted = false;
+      existing.roadName = roadName;
+      if (wasAlerted) {
+        _addLog('$name started moving again — traffic cleared');
+        return true;
+      }
+      return false;
+    }
+
+    existing.name = name;
+    final elapsedSec = now.difference(existing.since).inSeconds;
+    if (elapsedSec >= autoTrafficSeconds && !existing.alerted) {
+      existing.alerted = true;
+      final alertId = 'AUTO-TRF-$key-${existing.since.millisecondsSinceEpoch}';
+      if (!_dismissedAlertIds.contains(alertId) &&
+          !_alerts.any((a) => a.id == alertId)) {
+        final alert = VanetAlertItem(
+          id: alertId,
+          title: 'Auto Traffic Detected • $name',
+          subtitle: 'Stopped at same location for 1+ minute',
+          bannerTitle: 'Traffic detected automatically!',
+          location: existing.roadName,
+          createdAt: now,
+          vehicleId: name,
+          detailMessage:
+              '$name has remained stationary within ${stationaryRadiusMeters.round()}m for over 1 minute on ${existing.roadName}. Automatically marked as traffic.',
+          pinLatLng: position,
+          severity: VanetAlertSeverity.warning,
+          showMapPreview: true,
+        );
+        _alerts = [alert, ..._alerts];
+        _selectedAlertIndex = 0;
+        _addLog(
+          'AUTO TRAFFIC: $name stopped 1+ min at ${existing.roadName}',
+        );
+        _emitBackgroundNotification(
+          title: 'Traffic Detected Automatically',
+          body: '$name stopped at the same spot for 1+ min (${existing.roadName})',
+          tag: alertId,
+        );
+        return true;
+      }
+    }
+    return false;
+  }
+
+  int stationarySecondsFor(String emailOrId) {
+    final key = FirebaseSyncService.emailKey(
+      emailOrId.isEmpty ? 'VEH001' : emailOrId,
+    );
+    final t = _stationaryTrackers[key];
+    if (t == null) return 0;
+    return DateTime.now().difference(t.since).inSeconds.clamp(0, 86400);
+  }
+
+  bool isVehicleInTraffic(String emailOrId) {
+    final key = FirebaseSyncService.emailKey(
+      emailOrId.isEmpty ? 'VEH001' : emailOrId,
+    );
+    final t = _stationaryTrackers[key];
+    if (t == null) return false;
+    return t.alerted ||
+        DateTime.now().difference(t.since).inSeconds >= autoTrafficSeconds;
+  }
+
+  @visibleForTesting
+  void simulateStationaryForTest({
+    required String emailOrId,
+    required String name,
+    required LatLng position,
+    required int secondsStopped,
+  }) {
+    _isLoggedIn = true;
+    final key = FirebaseSyncService.emailKey(emailOrId);
+    final started = DateTime.now().subtract(Duration(seconds: secondsStopped));
+    _stationaryTrackers[key] = _StationaryTracker(
+      anchor: position,
+      since: started,
+      name: name,
+      roadName: _primaryRoadName,
+    );
+    _updateTracker(
+      key: key,
+      name: name,
+      roadName: _primaryRoadName,
+      position: position,
+      now: DateTime.now(),
+    );
+    notifyListeners();
   }
 
   void _performBackgroundTick() {
@@ -480,21 +689,26 @@ class VanetController extends ChangeNotifier {
 
   List<RealVehicleNode> get vehicles {
     final selfPos = _userGpsLocation ?? _mapCenter;
+    final selfId = _userEmail.isEmpty ? 'VEH001' : _userEmail;
+    final selfStoppedSec = stationarySecondsFor(selfId);
+    final selfTraffic = isVehicleInTraffic(selfId);
     final list = <RealVehicleNode>[
       RealVehicleNode(
-        id: _userEmail.isEmpty ? 'VEH001' : _userEmail,
+        id: selfId,
         name: _userName.isEmpty ? 'Your Vehicle' : '$_userName (You)',
         email: _userEmail,
         isSelf: true,
         position: selfPos,
         headingRad: _userHeadingRad,
         speedKmh: _userSpeedKmh,
-        bodyColor: const Color(0xFF1D4ED8),
+        bodyColor: selfTraffic ? VanetColors.alertRed : const Color(0xFF1D4ED8),
         isTrusted: true,
         trustScore: _pipeline.trust.overallScore,
         authMethod: _pipeline.authMethod,
         packetsSent: _userPacketsSent,
         roadName: _currentAreaLabel,
+        stationarySeconds: selfStoppedSec,
+        isInTraffic: selfTraffic,
       ),
     ];
 
@@ -502,6 +716,8 @@ class VanetController extends ChangeNotifier {
       if (conn.status == 'accepted' &&
           conn.peerSharingEnabled &&
           conn.peerLocation != null) {
+        final peerStoppedSec = stationarySecondsFor(conn.peerEmail);
+        final peerTraffic = isVehicleInTraffic(conn.peerEmail);
         list.add(
           RealVehicleNode(
             id: conn.peerEmail,
@@ -511,12 +727,15 @@ class VanetController extends ChangeNotifier {
             position: conn.peerLocation!,
             headingRad: conn.peerHeadingDeg * math.pi / 180.0,
             speedKmh: conn.peerSpeedKmh,
-            bodyColor: const Color(0xFF059669),
+            bodyColor:
+                peerTraffic ? VanetColors.alertRed : const Color(0xFF059669),
             isTrusted: true,
             trustScore: 0.94,
             authMethod: AuthMethod.lightweight,
             packetsSent: 0,
-            roadName: 'Live Peer GPS',
+            roadName: peerTraffic ? 'TRAFFIC (Stopped 1m+)' : 'Live Peer GPS',
+            stationarySeconds: peerStoppedSec,
+            isInTraffic: peerTraffic,
           ),
         );
       }
@@ -866,6 +1085,7 @@ class VanetController extends ChangeNotifier {
 
   Future<void> signOut() async {
     _bgHeartbeatTimer?.cancel();
+    _stationaryCheckTimer?.cancel();
     BackgroundRunnerService.stop();
     unawaited(BackgroundRunnerService.releaseWakeLock());
     _wakeLockActive = false;
@@ -1343,6 +1563,7 @@ class VanetController extends ChangeNotifier {
   @override
   void dispose() {
     _bgHeartbeatTimer?.cancel();
+    _stationaryCheckTimer?.cancel();
     BackgroundRunnerService.stop();
     unawaited(BackgroundRunnerService.releaseWakeLock());
     _authSub?.cancel();
