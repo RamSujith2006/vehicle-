@@ -104,42 +104,16 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
       await tester.pumpAndSettle();
 
-      // 2. Map shows BG LIVE & active lightweight auth badge
+      // 2. Map shows BG LIVE & online vehicles sheet
       expect(find.text('BG LIVE'), findsOneWidget);
-      expect(find.text('ASCON-AEAD 128'), findsOneWidget);
+      expect(find.text('No Other Vehicles Online'), findsOneWidget);
 
-      // 3. Navigate to Roads tab -> verify full architecture pipeline stages
-      await tester.tap(find.text('Roads'));
-      await tester.pumpAndSettle();
-      expect(find.text('Real Roads & Security'), findsOneWidget);
-      expect(find.text('1. Data Collection (Live Vehicle Telemetry)'), findsOneWidget);
-      expect(find.text('2. Trust Score Calculation'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('3. SHA-256 & HSOA Key Generation'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('3. SHA-256 & HSOA Key Generation'), findsOneWidget);
-
-      // Test switching to High Threat -> Hybrid FrodoKEM-AEGIS-256X
-      await tester.scrollUntilVisible(
-        find.text('Test High Threat'),
-        250,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('Test High Threat'));
-      await tester.pumpAndSettle();
-      expect(find.text('Hybrid FrodoKEM-AEGIS-256X'), findsOneWidget);
-
-      // Switch to Real Roads sub-tab
-      await tester.tap(find.text('Real Roads (0)'));
-      await tester.pumpAndSettle();
-      expect(find.text('No real road segments loaded yet'), findsOneWidget);
-
-      // Switch to Peers sub-tab -> auto-connected live mesh (no invitations needed!)
+      // 3. Navigate directly to Peers tab -> auto-connected live mesh (no Pipeline / Real Roads tabs!)
       await tester.tap(find.text('Peers'));
       await tester.pumpAndSettle();
+      expect(find.text('Live Connected Vehicles'), findsOneWidget);
       expect(find.text('Auto-Connected Live Mesh'), findsOneWidget);
+      expect(find.text('Pipeline'), findsNothing);
       expect(find.text('Send Invitation'), findsNothing);
       expect(find.text('Peer Gmail'), findsNothing);
 

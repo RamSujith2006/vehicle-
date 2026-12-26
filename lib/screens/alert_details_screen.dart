@@ -284,9 +284,9 @@ class AlertDetailsScreen extends StatelessWidget {
                 label: 'Map',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.alt_route_outlined),
-                activeIcon: Icon(Icons.alt_route_rounded),
-                label: 'Roads',
+                icon: Icon(Icons.people_outline_rounded),
+                activeIcon: Icon(Icons.people_rounded),
+                label: 'Peers',
               ),
               BottomNavigationBarItem(
                 icon: Icon(Icons.notifications_none_rounded),

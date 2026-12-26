@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
+import 'connections_screen.dart';
 import 'login_screen.dart';
 import 'map_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
-import 'roads_security_screen.dart';
 
 class VanetShell extends StatefulWidget {
   const VanetShell({super.key, required this.controller});
@@ -107,7 +107,7 @@ class _VanetShellState extends State<VanetShell> with WidgetsBindingObserver {
                 onOpenConnectTab: () => _setTab(1),
                 onNavigateTab: _setTab,
               ),
-              RoadsSecurityScreen(
+              ConnectionsScreen(
                 controller: widget.controller,
                 onOpenMap: () => _setTab(0),
                 onOpenAlerts: () => _setTab(2),
@@ -175,14 +175,14 @@ class _VanetShellState extends State<VanetShell> with WidgetsBindingObserver {
                     icon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.alt_route_outlined),
+                      child: const Icon(Icons.people_outline_rounded),
                     ),
                     selectedIcon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.alt_route_rounded),
+                      child: const Icon(Icons.people_rounded),
                     ),
-                    label: 'Roads',
+                    label: 'Peers',
                   ),
                   NavigationDestination(
                     icon: Badge(

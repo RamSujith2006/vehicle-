@@ -39,7 +39,6 @@ class MapScreen extends StatelessWidget {
         final vehicle = controller.selectedVehicle;
         final unread = controller.unreadAlertCount;
         final peerCount = controller.vehicles.length - 1;
-        final p = controller.pipeline;
 
         return Scaffold(
           appBar: AppBar(
@@ -269,42 +268,6 @@ class MapScreen extends StatelessWidget {
                       ),
                     ),
 
-                    // Top-right active adaptive security algorithm chip
-                    Positioned(
-                      right: 12,
-                      top: 12,
-                      child: GestureDetector(
-                        onTap: onOpenConnectTab,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (p.isHighThreat
-                                    ? VanetColors.alertRed
-                                    : VanetColors.navyBar)
-                                .withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 6,
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            p.isHighThreat ? 'FrodoKEM PQ' : 'ASCON-AEAD 128',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
                     // Bottom Sheet
                     Positioned(
                       left: 0,
@@ -371,7 +334,7 @@ class MapScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(
-                    Icons.add_road_rounded,
+                    Icons.wifi_tethering_rounded,
                     color: VanetColors.primaryBlue,
                   ),
                 ),
@@ -381,11 +344,9 @@ class MapScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        controller.realRoads.isEmpty
-                            ? (acceptedPeers.isEmpty
-                                ? 'No Connected Vehicles Yet'
-                                : '${acceptedPeers.length} Connected Vehicle(s)')
-                            : '${controller.realRoads.length} Real Roads Loaded',
+                        acceptedPeers.isEmpty
+                            ? 'No Other Vehicles Online'
+                            : '${acceptedPeers.length} Online Vehicle(s)',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
