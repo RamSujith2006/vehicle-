@@ -9,11 +9,13 @@ class ConnectionsScreen extends StatefulWidget {
     required this.controller,
     required this.onOpenMap,
     required this.onOpenAlerts,
+    this.embedded = false,
   });
 
   final VanetController controller;
   final VoidCallback onOpenMap;
   final VoidCallback onOpenAlerts;
+  final bool embedded;
 
   @override
   State<ConnectionsScreen> createState() => _ConnectionsScreenState();
@@ -68,20 +70,9 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
         final pending =
             c.connections.where((e) => e.status != 'accepted').toList();
 
-        return Scaffold(
-          appBar: AppBar(
-            titleSpacing: 16,
-            title: const Row(
-              children: [
-                Icon(Icons.people_outline_rounded, size: 22),
-                SizedBox(width: 10),
-                Text('Connections & Traffic'),
-              ],
-            ),
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
+        final body = ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
               // Invite by Gmail Card
               Container(
                 decoration: BoxDecoration(
@@ -266,8 +257,25 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                 const SizedBox(height: 8),
                 ...pending.map((p) => _buildPendingCard(c, p)),
               ],
-            ],
+          ],
+        );
+
+        if (widget.embedded) {
+          return body;
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            titleSpacing: 16,
+            title: const Row(
+              children: [
+                Icon(Icons.people_outline_rounded, size: 22),
+                SizedBox(width: 10),
+                Text('Connections & Traffic'),
+              ],
+            ),
           ),
+          body: body,
         );
       },
     );

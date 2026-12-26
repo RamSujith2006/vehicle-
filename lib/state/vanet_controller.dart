@@ -4,10 +4,13 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../models/traffic_models.dart';
 import '../models/vanet_data.dart';
 import '../services/authentication_service.dart';
+import '../services/clustering_service.dart';
 import '../services/data_collection_service.dart';
 import '../services/firebase_sync_service.dart';
+import '../services/gps_dataset_service.dart';
 import '../services/key_generation_service.dart';
 import '../services/key_retrieval_service.dart';
 import '../services/message_service.dart';
@@ -62,6 +65,13 @@ class VanetAlertItem {
   final VanetAlertSeverity severity;
   final bool showMapPreview;
   final bool isRead;
+  final bool isAiCongestionAlert;
+  final String? zoneId;
+  final double? avgSpeedKmh;
+  final double? densityPerKm2;
+  final int? vehicleCount;
+  final double? confidence;
+  final TrafficSeverity? trafficSeverity;
 
   const VanetAlertItem({
     required this.id,
@@ -76,6 +86,13 @@ class VanetAlertItem {
     required this.severity,
     this.showMapPreview = false,
     this.isRead = false,
+    this.isAiCongestionAlert = false,
+    this.zoneId,
+    this.avgSpeedKmh,
+    this.densityPerKm2,
+    this.vehicleCount,
+    this.confidence,
+    this.trafficSeverity,
   });
 
   VanetAlertItem copyWith({
@@ -101,6 +118,13 @@ class VanetAlertItem {
       severity: severity ?? this.severity,
       showMapPreview: showMapPreview,
       isRead: isRead ?? this.isRead,
+      isAiCongestionAlert: isAiCongestionAlert,
+      zoneId: zoneId,
+      avgSpeedKmh: avgSpeedKmh,
+      densityPerKm2: densityPerKm2,
+      vehicleCount: vehicleCount,
+      confidence: confidence,
+      trafficSeverity: trafficSeverity,
     );
   }
 
@@ -121,7 +145,10 @@ class VanetAlertItem {
 }
 
 class VanetController extends ChangeNotifier {
-  VanetController({bool skipFirebaseInit = false}) {
+  VanetController({
+    bool skipFirebaseInit = false,
+    bool? autoLoadDefaultDataset,
+  }) : _autoLoadDefaultDataset = autoLoadDefaultDataset ?? !skipFirebaseInit {
     _keyService = KeyGenerationService();
     _authService = AuthenticationService(keyService: _keyService);
     _keyRetrievalService = KeyRetrievalService(keyService: _keyService);
@@ -129,20 +156,29 @@ class VanetController extends ChangeNotifier {
 
     if (skipFirebaseInit) {
       _isCheckingSession = false;
+      if (_autoLoadDefaultDataset) {
+        loadPresetDataset('local_probe', generateAlerts: true);
+      }
     } else {
       _initFirebaseAndLocation();
     }
   }
 
+  final bool _autoLoadDefaultDataset;
   final DataCollectionService _dataService = DataCollectionService();
   final TrustScoreService _trustService = TrustScoreService();
   final ThreatPredictionService _threatService = ThreatPredictionService();
+  final ClusteringService _clusteringService = ClusteringService();
+  final GpsDatasetService _datasetService = GpsDatasetService();
   late final KeyGenerationService _keyService;
   late final AuthenticationService _authService;
   late final KeyRetrievalService _keyRetrievalService;
   final MessageService _messageService = MessageService();
   final FirebaseSyncService _firebaseSync = FirebaseSyncService();
   final RealLocationService _realLocationService = RealLocationService();
+
+  Timer? _replayTimer;
+  Timer? _mobileSampleTimer;
 
   StreamSubscription<DatabaseEvent>? _reqSub;
   StreamSubscription<DatabaseEvent>? _respSub;
@@ -179,9 +215,41 @@ class VanetController extends ChangeNotifier {
   bool _trafficLayerEnabled = true;
   bool _followSelectedVehicle = false;
   bool _showVehicleInspector = false;
-  final double _zoomLevel = 17.2;
+  double _zoomLevel = 15.6;
   int _selectedVehicleIndex = 0;
   int _selectedAlertIndex = 0;
+  String? _selectedZoneId;
+
+  // Intelligent Traffic Monitoring (GPS trajectory + DBSCAN + Replay) state
+  bool _gpsConsentEnabled = true;
+  bool _autoCongestionAlerts = true;
+  bool _showCongestionZones = true;
+  bool _showTrajectoryPoints = true;
+  bool _showTrajectoryTrails = true;
+  String? _activeDatasetId;
+  String _activeDatasetLabel = 'No dataset loaded';
+  String _primaryRoadName = 'Main Arterial Road';
+  String _secondaryRoadName = 'Cross Avenue';
+
+  final List<GpsTrajectoryPoint> _datasetPoints = [];
+  final List<GpsTrajectoryPoint> _mobileRecordedPoints = [];
+  final List<GpsTrajectoryPoint> _peerRecordedPoints = [];
+
+  double _dbscanEpsilonMeters = 140.0;
+  int _dbscanMinPoints = 4;
+  double _slowSpeedThresholdKmh = 28.0;
+
+  List<CongestionZone> _congestionZones = const [];
+  RoadTrafficSummary _trafficSummary = RoadTrafficSummary.empty();
+  int _dbscanNoisePoints = 0;
+  int _slowPointsEvaluated = 0;
+
+  bool _isReplayMode = false;
+  bool _isReplayPlaying = false;
+  double _replayProgress = 1.0; // 0.0 -> 1.0
+  DateTime? _replayStartTime;
+  DateTime? _replayEndTime;
+  DateTime? _replayCurrentTime;
 
   // VANET security state
   double _trustScore = 0.96;
@@ -329,6 +397,51 @@ class VanetController extends ChangeNotifier {
   bool get useGoogleMaps => _useGoogleMaps;
   bool get trafficLayerEnabled => _trafficLayerEnabled;
 
+  // Traffic Monitoring & AI Clustering getters
+  bool get gpsConsentEnabled => _gpsConsentEnabled;
+  bool get autoCongestionAlerts => _autoCongestionAlerts;
+  bool get showCongestionZones => _showCongestionZones;
+  bool get showTrajectoryPoints => _showTrajectoryPoints;
+  bool get showTrajectoryTrails => _showTrajectoryTrails;
+  String? get activeDatasetId => _activeDatasetId;
+  String get activeDatasetLabel => _activeDatasetLabel;
+  List<DatasetPreset> get datasetPresets => GpsDatasetService.presets;
+
+  int get datasetPointCount => _datasetPoints.length;
+  int get mobileRecordedCount => _mobileRecordedPoints.length;
+  int get peerRecordedCount => _peerRecordedPoints.length;
+  List<GpsTrajectoryPoint> get allTrajectoryPoints => [
+        ..._datasetPoints,
+        ..._mobileRecordedPoints,
+        ..._peerRecordedPoints,
+      ];
+  List<GpsTrajectoryPoint> get activeTrajectoryPoints =>
+      _computeVisibleTrajectoryPoints();
+  GpsTrajectoryPoint? get latestMobilePoint =>
+      _mobileRecordedPoints.isEmpty ? null : _mobileRecordedPoints.last;
+
+  double get dbscanEpsilonMeters => _dbscanEpsilonMeters;
+  int get dbscanMinPoints => _dbscanMinPoints;
+  double get slowSpeedThresholdKmh => _slowSpeedThresholdKmh;
+  List<CongestionZone> get congestionZones => _congestionZones;
+  RoadTrafficSummary get trafficSummary => _trafficSummary;
+  int get dbscanNoisePoints => _dbscanNoisePoints;
+  int get slowPointsEvaluated => _slowPointsEvaluated;
+  CongestionZone? get selectedZone {
+    if (_selectedZoneId == null) return null;
+    for (final z in _congestionZones) {
+      if (z.id == _selectedZoneId) return z;
+    }
+    return null;
+  }
+
+  bool get isReplayMode => _isReplayMode;
+  bool get isReplayPlaying => _isReplayPlaying;
+  double get replayProgress => _replayProgress;
+  DateTime? get replayStartTime => _replayStartTime;
+  DateTime? get replayEndTime => _replayEndTime;
+  DateTime? get replayCurrentTime => _replayCurrentTime;
+
   LatLng get mapCenter => _mapCenter;
   LatLng? get userGpsLocation => _userGpsLocation;
   List<LatLng> get primaryRoute => _primaryRoute;
@@ -420,6 +533,9 @@ class VanetController extends ChangeNotifier {
       _userEmail = cleanEmail;
       _addLog('Signed in: $_userName ($_userEmail)');
       _bindFirebaseListeners();
+      if (_autoLoadDefaultDataset && _datasetPoints.isEmpty) {
+        loadPresetDataset('local_probe', generateAlerts: true);
+      }
       notifyListeners();
       if (!_hasResolvedRealLocation) {
         unawaited(refreshRealLocation());
@@ -429,6 +545,19 @@ class VanetController extends ChangeNotifier {
     }
 
     return (success: res.success, message: res.message);
+  }
+
+  /// Signs in locally for instant exploration of public GPS datasets & AI clustering.
+  void signInAsGuestAnalyst() {
+    _isLoggedIn = true;
+    _uid = 'analyst_local';
+    _userName = 'Traffic Analyst';
+    _userEmail = 'analyst@trafficsense.local';
+    _addLog('Started GPS Traffic Analysis session (Demo Mode)');
+    if (_datasetPoints.isEmpty) {
+      loadPresetDataset('local_probe', generateAlerts: true);
+    }
+    notifyListeners();
   }
 
   Future<({bool success, String message})> signInWithGoogle() async {
@@ -600,12 +729,18 @@ class VanetController extends ChangeNotifier {
       notifyListeners();
     });
 
-    // 4. Stream real device GPS to Firebase continuously
+    // 4. Stream real device GPS to Firebase continuously & record trajectory points (consent-based)
     _publishSelfLocation();
     _gpsSub = _firebaseSync.getDeviceGpsStream()?.listen((pos) {
       _userGpsLocation = LatLng(pos.latitude, pos.longitude);
       _userSpeedKmh = (pos.speed * 3.6).round().clamp(0, 180);
       _userHeadingRad = pos.heading * math.pi / 180.0;
+      _recordMobileTrajectoryPoint(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        speedKmh: (pos.speed * 3.6).clamp(0.0, 180.0),
+        headingDeg: pos.heading,
+      );
       _publishSelfLocation();
       notifyListeners();
     });
@@ -756,6 +891,27 @@ class VanetController extends ChangeNotifier {
           peerHeadingDeg: heading,
           peerSpeedKmh: speed,
         );
+        if (sharing && lat != null && lng != null && _gpsConsentEnabled) {
+          _peerRecordedPoints.add(
+            GpsTrajectoryPoint(
+              id: 'peer_${normKey}_${DateTime.now().millisecondsSinceEpoch}',
+              vehicleId: peerEmail,
+              latitude: lat,
+              longitude: lng,
+              speedKmh: speed.toDouble(),
+              timestamp: DateTime.now(),
+              source: TrajectorySource.peerShared,
+              headingDeg: heading,
+              roadName: 'Connected Peer GPS',
+            ),
+          );
+          if (_peerRecordedPoints.length > 300) {
+            _peerRecordedPoints.removeAt(0);
+          }
+          if (_isMonitoring && !_isReplayMode) {
+            runTrafficClustering(generateAlerts: false);
+          }
+        }
       }
       notifyListeners();
     });
@@ -766,6 +922,8 @@ class VanetController extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _replayTimer?.cancel();
+    _isReplayPlaying = false;
     _locationSharingEnabled = false;
     _publishSelfLocation();
     await _firebaseSync.signOut();
@@ -787,6 +945,7 @@ class VanetController extends ChangeNotifier {
     _incomingTrafficRequests.clear();
     _selectedVehicleIndex = 0;
     _selectedAlertIndex = 0;
+    _selectedZoneId = null;
     _showVehicleInspector = false;
     _userName = '';
     _userEmail = '';
@@ -845,6 +1004,8 @@ class VanetController extends ChangeNotifier {
       if (network != null) {
         _primaryRoute = network.primaryRoad;
         _secondaryRoute = network.secondaryRoad;
+        _primaryRoadName = network.primaryRoadName;
+        _secondaryRoadName = network.secondaryRoadName;
         _currentAreaLabel =
             '${network.primaryRoadName} • ${network.areaLabel}';
         _addLog(
@@ -855,6 +1016,17 @@ class VanetController extends ChangeNotifier {
         _addLog(
           'Location locked: ${resolved.position.latitude.toStringAsFixed(4)}, ${resolved.position.longitude.toStringAsFixed(4)}',
         );
+      }
+      _recordMobileTrajectoryPoint(
+        lat: resolved.position.latitude,
+        lng: resolved.position.longitude,
+        speedKmh: _userSpeedKmh.toDouble(),
+        headingDeg: _userHeadingRad * 180.0 / math.pi,
+      );
+      if (_autoLoadDefaultDataset && _activeDatasetId == null) {
+        loadPresetDataset('local_probe', generateAlerts: true);
+      } else if (_activeDatasetId == 'local_probe' && _autoLoadDefaultDataset) {
+        loadPresetDataset('local_probe', generateAlerts: true);
       }
       _hasResolvedRealLocation = true;
       _publishSelfLocation();
@@ -1231,8 +1403,361 @@ class VanetController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ==================== GPS Trajectory & AI Clustering ====================
+
+  void toggleGpsConsent() {
+    _gpsConsentEnabled = !_gpsConsentEnabled;
+    _addLog(
+      _gpsConsentEnabled
+          ? 'GPS trajectory collection consent granted'
+          : 'GPS trajectory collection paused (consent withdrawn)',
+    );
+    notifyListeners();
+  }
+
+  void toggleAutoCongestionAlerts() {
+    _autoCongestionAlerts = !_autoCongestionAlerts;
+    notifyListeners();
+  }
+
+  void toggleCongestionZones() {
+    _showCongestionZones = !_showCongestionZones;
+    notifyListeners();
+  }
+
+  void toggleTrajectoryPoints() {
+    _showTrajectoryPoints = !_showTrajectoryPoints;
+    notifyListeners();
+  }
+
+  void toggleTrajectoryTrails() {
+    _showTrajectoryTrails = !_showTrajectoryTrails;
+    notifyListeners();
+  }
+
+  void selectZone(String? zoneId) {
+    _selectedZoneId = zoneId;
+    if (zoneId != null) {
+      _showVehicleInspector = false;
+      final z = selectedZone;
+      if (z != null) {
+        _mapCenter = z.center;
+      }
+    }
+    notifyListeners();
+  }
+
+  void focusMapOn(LatLng target, {double? zoom}) {
+    _mapCenter = target;
+    if (zoom != null) _zoomLevel = zoom;
+    notifyListeners();
+  }
+
+  void updateClusteringParams({
+    double? epsilonMeters,
+    int? minPoints,
+    double? slowSpeedThresholdKmh,
+    bool regenerateAlerts = false,
+  }) {
+    if (epsilonMeters != null) {
+      _dbscanEpsilonMeters = epsilonMeters.clamp(50.0, 350.0);
+    }
+    if (minPoints != null) {
+      _dbscanMinPoints = minPoints.clamp(2, 12);
+    }
+    if (slowSpeedThresholdKmh != null) {
+      _slowSpeedThresholdKmh = slowSpeedThresholdKmh.clamp(10.0, 42.0);
+    }
+    runTrafficClustering(generateAlerts: regenerateAlerts);
+  }
+
+  void _recordMobileTrajectoryPoint({
+    required double lat,
+    required double lng,
+    required double speedKmh,
+    required double headingDeg,
+  }) {
+    if (!_gpsConsentEnabled || !_isMonitoring) return;
+    _mobileRecordedPoints.add(
+      GpsTrajectoryPoint(
+        id: 'mob_${DateTime.now().millisecondsSinceEpoch}',
+        vehicleId: _userEmail.isEmpty ? 'DEVICE-SELF' : _userEmail,
+        latitude: lat,
+        longitude: lng,
+        speedKmh: speedKmh,
+        timestamp: DateTime.now(),
+        source: TrajectorySource.mobileGps,
+        headingDeg: headingDeg,
+        roadName: _primaryRoadName,
+      ),
+    );
+    if (_mobileRecordedPoints.length > 400) {
+      _mobileRecordedPoints.removeAt(0);
+    }
+  }
+
+  /// Captures an on-demand mobile GPS reading into the active trajectory store.
+  void recordCurrentGpsSample({double? simulatedSpeedKmh}) {
+    if (!_gpsConsentEnabled) return;
+    final pos = _userGpsLocation ?? _mapCenter;
+    final speed = simulatedSpeedKmh ?? _userSpeedKmh.toDouble();
+    _mobileRecordedPoints.add(
+      GpsTrajectoryPoint(
+        id: 'mob_${DateTime.now().microsecondsSinceEpoch}',
+        vehicleId: _userEmail.isEmpty ? 'DEVICE-SELF' : _userEmail,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        speedKmh: speed,
+        timestamp: DateTime.now(),
+        source: TrajectorySource.mobileGps,
+        headingDeg: _userHeadingRad * 180.0 / math.pi,
+        roadName: _primaryRoadName,
+      ),
+    );
+    _addLog(
+      'Recorded mobile GPS sample (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}, ${speed.toStringAsFixed(0)} km/h)',
+    );
+    runTrafficClustering(generateAlerts: false);
+  }
+
+  void clearMobileRecordedPoints() {
+    _mobileRecordedPoints.clear();
+    _addLog('Cleared recorded mobile GPS samples');
+    runTrafficClustering(generateAlerts: false);
+  }
+
+  void loadPresetDataset(String presetId, {bool generateAlerts = true}) {
+    _replayTimer?.cancel();
+    _isReplayPlaying = false;
+    final preset = GpsDatasetService.presets.firstWhere(
+      (p) => p.id == presetId,
+      orElse: () => GpsDatasetService.presets.first,
+    );
+    final anchor = _userGpsLocation ?? _mapCenter;
+    final pts = _datasetService.loadPreset(
+      preset.id,
+      anchorCenter: anchor,
+      primaryRoad: _primaryRoute,
+      secondaryRoad: _secondaryRoute,
+      primaryRoadName: _primaryRoadName,
+      secondaryRoadName: _secondaryRoadName,
+    );
+    _datasetPoints
+      ..clear()
+      ..addAll(pts);
+    _activeDatasetId = preset.id;
+    _activeDatasetLabel = preset.shortTag;
+    _selectedZoneId = null;
+    _zoomLevel = 15.6;
+    _refreshReplayBounds();
+    _replayProgress = 1.0;
+    _replayCurrentTime = _replayEndTime;
+    _isReplayMode = false;
+    _addLog('Loaded dataset "${preset.name}" (${pts.length} GPS points)');
+    runTrafficClustering(generateAlerts: generateAlerts);
+  }
+
+  DatasetImportResult importCustomTrajectoryData(String rawInput) {
+    final res = _datasetService.parseCustomData(rawInput);
+    if (!res.success) return res;
+
+    _replayTimer?.cancel();
+    _isReplayPlaying = false;
+    _datasetPoints
+      ..clear()
+      ..addAll(res.points);
+    _activeDatasetId = 'custom_import';
+    _activeDatasetLabel = 'Custom (${res.points.length} pts)';
+    _selectedZoneId = null;
+
+    // Recenter map to average location of imported dataset
+    final avgLat = res.points.fold<double>(0, (s, p) => s + p.latitude) /
+        res.points.length;
+    final avgLng = res.points.fold<double>(0, (s, p) => s + p.longitude) /
+        res.points.length;
+    _mapCenter = LatLng(avgLat, avgLng);
+    _zoomLevel = 15.4;
+
+    _refreshReplayBounds();
+    _replayProgress = 1.0;
+    _replayCurrentTime = _replayEndTime;
+    _isReplayMode = false;
+    _addLog(res.message);
+    runTrafficClustering(generateAlerts: true);
+    return res;
+  }
+
+  void clearLoadedDataset() {
+    _replayTimer?.cancel();
+    _isReplayPlaying = false;
+    _isReplayMode = false;
+    _datasetPoints.clear();
+    _activeDatasetId = null;
+    _activeDatasetLabel = 'Live GPS Only';
+    _selectedZoneId = null;
+    _refreshReplayBounds();
+    _addLog('Cleared public GPS dataset');
+    runTrafficClustering(generateAlerts: false);
+  }
+
+  String exportTrajectoryCsv() => _datasetService.toCsv(allTrajectoryPoints);
+
+  String exportZonesJson() => _datasetService.zonesToJson(_congestionZones);
+
+  void _refreshReplayBounds() {
+    final all = allTrajectoryPoints;
+    if (all.isEmpty) {
+      _replayStartTime = null;
+      _replayEndTime = null;
+      _replayCurrentTime = null;
+      return;
+    }
+    all.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    _replayStartTime = all.first.timestamp;
+    _replayEndTime = all.last.timestamp;
+    _replayCurrentTime = _replayEndTime;
+  }
+
+  List<GpsTrajectoryPoint> _computeVisibleTrajectoryPoints() {
+    final all = allTrajectoryPoints;
+    if (!_isReplayMode || _replayStartTime == null || _replayEndTime == null) {
+      return all;
+    }
+    final spanMs = _replayEndTime!.difference(_replayStartTime!).inMilliseconds;
+    if (spanMs <= 0) return all;
+    final cutoff = _replayStartTime!.add(
+      Duration(milliseconds: (spanMs * _replayProgress.clamp(0.05, 1.0)).round()),
+    );
+    _replayCurrentTime = cutoff;
+    return all.where((p) => !p.timestamp.isAfter(cutoff)).toList();
+  }
+
+  void toggleReplayMode() {
+    if (_replayStartTime == null) _refreshReplayBounds();
+    _isReplayMode = !_isReplayMode;
+    if (!_isReplayMode) {
+      _replayTimer?.cancel();
+      _isReplayPlaying = false;
+      _replayProgress = 1.0;
+      _replayCurrentTime = _replayEndTime;
+    } else if (_replayProgress >= 0.99) {
+      _replayProgress = 0.25;
+    }
+    runTrafficClustering(generateAlerts: false);
+  }
+
+  void setReplayProgress(double value) {
+    _isReplayMode = true;
+    _replayProgress = value.clamp(0.1, 1.0);
+    runTrafficClustering(generateAlerts: false);
+  }
+
+  void toggleReplayPlayback() {
+    if (!_isReplayMode) {
+      _isReplayMode = true;
+      if (_replayProgress >= 0.99) _replayProgress = 0.15;
+    }
+    if (_isReplayPlaying) {
+      _replayTimer?.cancel();
+      _isReplayPlaying = false;
+      notifyListeners();
+      return;
+    }
+
+    if (_replayProgress >= 0.99) {
+      _replayProgress = 0.15;
+    }
+    _isReplayPlaying = true;
+    _replayTimer?.cancel();
+    _replayTimer = Timer.periodic(const Duration(milliseconds: 850), (_) {
+      if (!_isReplayPlaying) return;
+      final next = _replayProgress + 0.08;
+      if (next >= 1.0) {
+        _replayProgress = 1.0;
+        _isReplayPlaying = false;
+        _replayTimer?.cancel();
+      } else {
+        _replayProgress = next;
+      }
+      runTrafficClustering(generateAlerts: false);
+    });
+    notifyListeners();
+  }
+
+  /// Executes DBSCAN density-based clustering and updates KPIs, map zones,
+  /// and (optionally) auto-generated congestion alerts.
+  void runTrafficClustering({bool generateAlerts = false}) {
+    final visible = _computeVisibleTrajectoryPoints();
+    final result = _clusteringService.analyze(
+      points: visible,
+      epsilonMeters: _dbscanEpsilonMeters,
+      minPoints: _dbscanMinPoints,
+      slowSpeedThresholdKmh: _slowSpeedThresholdKmh,
+      fallbackRoadName: _primaryRoadName,
+    );
+
+    _congestionZones = result.zones;
+    _trafficSummary = result.summary;
+    _dbscanNoisePoints = result.noisePoints;
+    _slowPointsEvaluated = result.slowPointsEvaluated;
+
+    if (_selectedZoneId != null &&
+        !_congestionZones.any((z) => z.id == _selectedZoneId)) {
+      _selectedZoneId = null;
+    }
+
+    if (generateAlerts && _autoCongestionAlerts) {
+      _syncCongestionAlertsFromZones();
+    }
+
+    notifyListeners();
+  }
+
+  void _syncCongestionAlertsFromZones() {
+    final datasetKey = _activeDatasetId ?? 'live';
+    final newAlerts = <VanetAlertItem>[];
+    for (final z in _congestionZones) {
+      if (!z.severity.isCongested) continue;
+      final alertId = 'AI-$datasetKey-${z.id}';
+      if (_dismissedAlertIds.contains(alertId)) continue;
+      if (_alerts.any((a) => a.id == alertId)) continue;
+
+      newAlerts.add(
+        VanetAlertItem(
+          id: alertId,
+          title: '${z.severity.label} Congestion • ${z.roadName}',
+          subtitle:
+              '${z.vehicleCount} vehicles • Avg ${z.avgSpeedKmh.toStringAsFixed(0)} km/h • ${z.densityPerKm2.toStringAsFixed(0)} veh/km²',
+          bannerTitle: '${z.severity.label} congestion zone detected',
+          location: z.roadName,
+          createdAt: DateTime.now(),
+          vehicleId: '${z.vehicleCount} GPS probes',
+          detailMessage: z.recommendation,
+          pinLatLng: z.center,
+          severity: VanetAlertSeverity.warning,
+          showMapPreview: true,
+          isAiCongestionAlert: true,
+          zoneId: z.id,
+          avgSpeedKmh: z.avgSpeedKmh,
+          densityPerKm2: z.densityPerKm2,
+          vehicleCount: z.vehicleCount,
+          confidence: z.confidence,
+          trafficSeverity: z.severity,
+        ),
+      );
+    }
+
+    if (newAlerts.isNotEmpty) {
+      _alerts = [...newAlerts, ..._alerts];
+      _selectedAlertIndex = 0;
+      _addLog('AI Clustering generated ${newAlerts.length} congestion alert(s)');
+    }
+  }
+
   @override
   void dispose() {
+    _replayTimer?.cancel();
+    _mobileSampleTimer?.cancel();
     _authSub?.cancel();
     _reqSub?.cancel();
     _respSub?.cancel();

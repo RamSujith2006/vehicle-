@@ -89,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'VANET LiveTrack',
+                'TrafficSense GPS',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 26,
@@ -99,14 +99,25 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Two-Way Vehicle Location & Traffic Alerts',
+                'Intelligent Traffic Monitoring & AI Congestion Analysis',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
                   color: VanetColors.textMuted,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _featurePill(Icons.videocam_off_outlined, 'No CCTV Needed'),
+                  _featurePill(Icons.hub_outlined, 'DBSCAN Clustering'),
+                  _featurePill(Icons.gps_fixed_rounded, 'Consent GPS'),
+                ],
+              ),
+              const SizedBox(height: 16),
 
               // Gmail Login Card
               Container(
@@ -200,6 +211,22 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : Text(_isRegister ? 'Create Account' : 'Sign In'),
                     ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => widget.controller.signInAsGuestAnalyst(),
+                      icon: const Icon(Icons.explore_rounded, size: 18),
+                      label: const Text('Explore Public GPS Datasets (Demo)'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: VanetColors.navyBar,
+                        side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        minimumSize: const Size(double.infinity, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -223,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Explicit Consent: LiveTrack only shares your GPS location with accepted Gmail connections when sharing is enabled.',
+                        'Explicit Consent: TrafficSense GPS only collects latitude, longitude, speed, and timestamps when consent is enabled — zero CCTV cameras or roadside sensors required.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: VanetColors.textDark,
@@ -237,6 +264,32 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _featurePill(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: VanetColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: VanetColors.primaryBlue),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: VanetColors.navyBar,
+            ),
+          ),
+        ],
       ),
     );
   }

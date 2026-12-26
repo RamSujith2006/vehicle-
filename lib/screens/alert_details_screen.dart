@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/traffic_models.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
 import '../widgets/satellite_map_view.dart';
@@ -43,8 +44,9 @@ class AlertDetailsScreen extends StatelessWidget {
         }
 
         final isResolved = alert.severity == VanetAlertSeverity.resolved;
-        final bannerColor =
-            isResolved ? VanetColors.successGreen : VanetColors.warningOrange;
+        final bannerColor = isResolved
+            ? VanetColors.successGreen
+            : (alert.trafficSeverity?.color ?? VanetColors.warningOrange);
 
         return Scaffold(
           appBar: AppBar(
@@ -145,8 +147,19 @@ class AlertDetailsScreen extends StatelessWidget {
                             _buildDetailRow(
                               icon: Icons.directions_car_filled_rounded,
                               iconColor: VanetColors.textMuted,
-                              text: 'Vehicle ${alert.vehicleId}',
+                              text: alert.isAiCongestionAlert
+                                  ? '${alert.vehicleCount ?? 0} clustered vehicles • Avg ${alert.avgSpeedKmh?.toStringAsFixed(1) ?? "--"} km/h'
+                                  : 'Vehicle ${alert.vehicleId}',
                             ),
+                            if (alert.isAiCongestionAlert) ...[
+                              const Divider(height: 1, color: VanetColors.border),
+                              _buildDetailRow(
+                                icon: Icons.psychology_rounded,
+                                iconColor: VanetColors.primaryBlue,
+                                text:
+                                    'Density: ${alert.densityPerKm2?.toStringAsFixed(0) ?? "--"} veh/km² • AI Confidence: ${((alert.confidence ?? 0.8) * 100).round()}%',
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -284,9 +297,9 @@ class AlertDetailsScreen extends StatelessWidget {
                 label: 'Map',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.people_outline_rounded),
-                activeIcon: Icon(Icons.people_rounded),
-                label: 'Connect',
+                icon: Icon(Icons.analytics_outlined),
+                activeIcon: Icon(Icons.analytics_rounded),
+                label: 'Analyze',
               ),
               BottomNavigationBarItem(
                 icon: Icon(Icons.notifications_none_rounded),

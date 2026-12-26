@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
-import 'connections_screen.dart';
+import 'analytics_screen.dart';
 import 'login_screen.dart';
 import 'map_screen.dart';
 import 'notifications_screen.dart';
@@ -47,7 +47,7 @@ class _VanetShellState extends State<VanetShell> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'VANET LiveTrack',
+                    'TrafficSense GPS',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -90,7 +90,7 @@ class _VanetShellState extends State<VanetShell> {
                 onOpenConnectTab: () => _setTab(1),
                 onNavigateTab: _setTab,
               ),
-              ConnectionsScreen(
+              AnalyticsScreen(
                 controller: widget.controller,
                 onOpenMap: () => _setTab(0),
                 onOpenAlerts: () => _setTab(2),
@@ -158,14 +158,14 @@ class _VanetShellState extends State<VanetShell> {
                     icon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.people_outline_rounded),
+                      child: const Icon(Icons.analytics_outlined),
                     ),
                     selectedIcon: Badge(
                       isLabelVisible: pendingPeers > 0,
                       label: Text('$pendingPeers'),
-                      child: const Icon(Icons.people_rounded),
+                      child: const Icon(Icons.analytics_rounded),
                     ),
-                    label: 'Connect',
+                    label: 'Analyze',
                   ),
                   NavigationDestination(
                     icon: Badge(

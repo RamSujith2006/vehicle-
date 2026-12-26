@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 import 'package:latlong2/latlong.dart' hide Path;
+import '../models/traffic_models.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
 
@@ -14,10 +15,16 @@ class SatelliteMapView extends StatefulWidget {
     this.primaryRoute = const [],
     this.secondaryRoute = const [],
     this.userGpsLocation,
+    this.congestionZones = const [],
+    this.trajectoryPoints = const [],
+    this.selectedZoneId,
+    this.showCongestionZones = true,
+    this.showTrajectoryPoints = true,
+    this.showTrajectoryTrails = true,
     this.isSatellite = true,
     this.useGoogleMaps = false,
     this.trafficEnabled = true,
-    this.zoom = 17.2,
+    this.zoom = 15.6,
     this.selectedVehicleIndex = 0,
     this.followSelected = false,
     this.showVehicles = true,
@@ -27,6 +34,7 @@ class SatelliteMapView extends StatefulWidget {
     this.interactive = true,
     this.controlsBottomOffset = 18.0,
     this.onVehicleTap,
+    this.onZoneTap,
     this.onAlertTap,
     this.onToggleLayer,
     this.onLocatePressed,
@@ -38,6 +46,12 @@ class SatelliteMapView extends StatefulWidget {
   final List<LatLng> primaryRoute;
   final List<LatLng> secondaryRoute;
   final LatLng? userGpsLocation;
+  final List<CongestionZone> congestionZones;
+  final List<GpsTrajectoryPoint> trajectoryPoints;
+  final String? selectedZoneId;
+  final bool showCongestionZones;
+  final bool showTrajectoryPoints;
+  final bool showTrajectoryTrails;
   final bool isSatellite;
   final bool useGoogleMaps;
   final bool trafficEnabled;
@@ -51,6 +65,7 @@ class SatelliteMapView extends StatefulWidget {
   final bool interactive;
   final double controlsBottomOffset;
   final ValueChanged<int>? onVehicleTap;
+  final ValueChanged<String>? onZoneTap;
   final VoidCallback? onAlertTap;
   final VoidCallback? onToggleLayer;
   final VoidCallback? onLocatePressed;
@@ -110,7 +125,7 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
 
   void _zoomIn() {
     setState(() {
-      _currentZoom = (_currentZoom + 0.6).clamp(14.0, 19.0);
+      _currentZoom = (_currentZoom + 0.6).clamp(10.0, 19.0);
     });
     if (widget.useGoogleMaps) {
       _googleController?.animateCamera(gmaps.CameraUpdate.zoomIn());
@@ -121,7 +136,7 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
 
   void _zoomOut() {
     setState(() {
-      _currentZoom = (_currentZoom - 0.6).clamp(14.0, 19.0);
+      _currentZoom = (_currentZoom - 0.6).clamp(10.0, 19.0);
     });
     if (widget.useGoogleMaps) {
       _googleController?.animateCamera(gmaps.CameraUpdate.zoomOut());
@@ -162,6 +177,10 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
         ? widget.vehicles[widget.selectedVehicleIndex].position
         : widget.center;
 
+    final trajectoryTrails = widget.showTrajectoryTrails
+        ? _buildTrajectoryTrails(widget.trajectoryPoints)
+        : const <Polyline>[];
+
     return Stack(
       children: [
         FlutterMap(
@@ -169,7 +188,7 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
           options: MapOptions(
             initialCenter: widget.center,
             initialZoom: _currentZoom,
-            minZoom: 14.0,
+            minZoom: 10.0,
             maxZoom: 19.0,
             interactionOptions: InteractionOptions(
               flags: widget.interactive
@@ -198,21 +217,56 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
                 maxZoom: 19,
               ),
 
-            // Real local road corridor + V2V peer links (only when peer vehicles exist)
+            // DBSCAN Congestion Zone Polygons (Convex Hulls)
+            if (widget.showCongestionZones && widget.congestionZones.isNotEmpty)
+              PolygonLayer(
+                polygons: widget.congestionZones.map((zone) {
+                  final color = zone.severity.color;
+                  final isSelected = zone.id == widget.selectedZoneId;
+                  return Polygon(
+                    points: zone.hullPoints,
+                    color: color.withValues(alpha: isSelected ? 0.34 : 0.22),
+                    borderColor:
+                        color.withValues(alpha: isSelected ? 0.98 : 0.78),
+                    borderStrokeWidth: isSelected ? 3.0 : 1.8,
+                  );
+                }).toList(),
+              ),
+
+            // Outer Congestion Zone Radius Rings (in meters)
+            if (widget.showCongestionZones && widget.congestionZones.isNotEmpty)
+              CircleLayer(
+                circles: widget.congestionZones.map((zone) {
+                  final color = zone.severity.color;
+                  final isSelected = zone.id == widget.selectedZoneId;
+                  return CircleMarker(
+                    point: zone.center,
+                    radius: zone.radiusMeters,
+                    useRadiusInMeter: true,
+                    color: color.withValues(alpha: isSelected ? 0.14 : 0.08),
+                    borderColor:
+                        color.withValues(alpha: isSelected ? 0.9 : 0.45),
+                    borderStrokeWidth: isSelected ? 2.2 : 1.0,
+                  );
+                }).toList(),
+              ),
+
+            // Local road corridor + GPS trajectory trails + V2V peer links
             PolylineLayer(
               polylines: [
                 if (widget.trafficEnabled && widget.primaryRoute.length >= 2)
                   Polyline(
                     points: widget.primaryRoute,
-                    color: const Color(0xFF22C55E).withValues(alpha: 0.45),
+                    color: const Color(0xFF22C55E).withValues(alpha: 0.42),
                     strokeWidth: 3.5,
                   ),
                 if (widget.trafficEnabled && widget.secondaryRoute.length >= 2)
                   Polyline(
                     points: widget.secondaryRoute,
-                    color: const Color(0xFF3B82F6).withValues(alpha: 0.45),
+                    color: const Color(0xFF3B82F6).withValues(alpha: 0.42),
                     strokeWidth: 3.5,
                   ),
+                ...trajectoryTrails,
                 if (widget.showV2VLinks && widget.vehicles.length > 1)
                   ...List.generate(widget.vehicles.length, (i) {
                     if (i == widget.selectedVehicleIndex) {
@@ -229,9 +283,89 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
               ],
             ),
 
-            // Real Vehicles (Your GPS + Live Connected Peers) & Optional Active Alert Pin
+            // Colour-coded GPS Trajectory Probe Points
+            if (widget.showTrajectoryPoints &&
+                widget.trajectoryPoints.isNotEmpty)
+              CircleLayer(
+                circles: widget.trajectoryPoints.map((pt) {
+                  final color = pt.speedSeverity.color;
+                  return CircleMarker(
+                    point: pt.latLng,
+                    radius: pt.source == TrajectorySource.mobileGps ? 5.5 : 3.6,
+                    color: color.withValues(alpha: 0.88),
+                    borderColor: Colors.white.withValues(alpha: 0.85),
+                    borderStrokeWidth:
+                        pt.source == TrajectorySource.mobileGps ? 1.6 : 0.8,
+                  );
+                }).toList(),
+              ),
+
+            // Real Vehicles + Congestion Zone Badges + Optional Active Alert Pin
             MarkerLayer(
               markers: [
+                if (widget.showCongestionZones &&
+                    widget.congestionZones.isNotEmpty)
+                  ...widget.congestionZones.map((zone) {
+                    final isSelected = zone.id == widget.selectedZoneId;
+                    return Marker(
+                      point: zone.center,
+                      width: 118,
+                      height: 36,
+                      child: GestureDetector(
+                        onTap: widget.onZoneTap != null
+                            ? () => widget.onZoneTap!(zone.id)
+                            : null,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: zone.severity.color.withValues(
+                              alpha: isSelected ? 0.98 : 0.90,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white,
+                              width: isSelected ? 2.4 : 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.traffic_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  '${zone.avgSpeedKmh.toStringAsFixed(0)} km/h • ${zone.vehicleCount}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
                 if (widget.showVehicles)
                   ...List.generate(widget.vehicles.length, (i) {
                     final v = widget.vehicles[i];
@@ -422,7 +556,47 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
     );
   }
 
+  List<Polyline> _buildTrajectoryTrails(List<GpsTrajectoryPoint> points) {
+    if (points.length < 2) return const [];
+    final grouped = <String, List<GpsTrajectoryPoint>>{};
+    for (final p in points) {
+      grouped.putIfAbsent(p.vehicleId, () => []).add(p);
+    }
+
+    final trails = <Polyline>[];
+    for (final pts in grouped.values) {
+      if (pts.length < 2) continue;
+      final sorted = List<GpsTrajectoryPoint>.from(pts)
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      final avgSpeed =
+          sorted.fold<double>(0, (s, p) => s + p.speedKmh) / sorted.length;
+      final trailColor = TrafficSeverityX.fromSpeed(avgSpeed).color;
+      trails.add(
+        Polyline(
+          points: sorted.map((p) => p.latLng).toList(),
+          color: trailColor.withValues(alpha: 0.42),
+          strokeWidth: 2.0,
+        ),
+      );
+    }
+    return trails;
+  }
+
   Widget _buildGoogleMap() {
+    final circles = <gmaps.Circle>{
+      if (widget.showCongestionZones)
+        ...widget.congestionZones.map(
+          (z) => gmaps.Circle(
+            circleId: gmaps.CircleId(z.id),
+            center: gmaps.LatLng(z.center.latitude, z.center.longitude),
+            radius: z.radiusMeters,
+            fillColor: z.severity.color.withValues(alpha: 0.24),
+            strokeColor: z.severity.color,
+            strokeWidth: 2,
+          ),
+        ),
+    };
+
     final markers = <gmaps.Marker>{
       if (widget.showVehicles)
         ...List.generate(widget.vehicles.length, (i) {
@@ -476,6 +650,7 @@ class _SatelliteMapViewState extends State<SatelliteMapView> {
           trafficEnabled: widget.trafficEnabled,
           myLocationEnabled: false,
           zoomControlsEnabled: false,
+          circles: circles,
           markers: markers,
           onMapCreated: (c) => _googleController = c,
         ),
