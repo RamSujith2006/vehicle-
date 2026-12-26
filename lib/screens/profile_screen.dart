@@ -655,7 +655,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               iconColor: const Color(0xFF6D28D9),
                               title: 'Two-Way GPS Location Sharing',
                               subtitle:
-                                  'Share your real GPS with accepted connections',
+                                  'Share your real GPS with all live app users',
                               value: c.locationSharingEnabled,
                               onChanged: (_) => c.toggleLocationSharing(),
                             ),

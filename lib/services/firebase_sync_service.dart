@@ -354,6 +354,12 @@ class FirebaseSyncService {
     return _db!.ref('locations/${emailKey(peerEmail)}').onValue;
   }
 
+  /// Watches all active app users so everyone using the app is automatically connected.
+  Stream<DatabaseEvent>? watchAllLocations() {
+    if (!_firebaseReady || _db == null) return null;
+    return _db!.ref('locations').onValue;
+  }
+
   Future<void> sendConnectionInvitation({
     required String fromEmail,
     required String fromName,

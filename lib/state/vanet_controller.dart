@@ -148,11 +148,8 @@ class VanetController extends ChangeNotifier {
 
   StreamSubscription<DatabaseEvent>? _reqSub;
   StreamSubscription<DatabaseEvent>? _respSub;
-  StreamSubscription<DatabaseEvent>? _inviteSub;
-  StreamSubscription<DatabaseEvent>? _outgoingInviteSub;
-  StreamSubscription<DatabaseEvent>? _connSub;
+  StreamSubscription<DatabaseEvent>? _allLocSub;
   StreamSubscription<DatabaseEvent>? _msgSub;
-  final Map<String, StreamSubscription<DatabaseEvent>> _peerLocationSubs = {};
   StreamSubscription<dynamic>? _gpsSub;
   StreamSubscription<User?>? _authSub;
   Timer? _bgHeartbeatTimer;
@@ -516,7 +513,6 @@ class VanetController extends ChangeNotifier {
   int get totalPackets => _dataService.totalPackets;
   int get unreadAlertCount => _alerts.where((a) => !a.isRead).length;
   int get pendingIncomingCount =>
-      _connections.where((c) => c.status == 'pending_incoming').length +
       _incomingTrafficRequests.where((r) => r.status == 'pending').length;
 
   void _addLog(String entry) {
@@ -591,133 +587,65 @@ class VanetController extends ChangeNotifier {
   void _bindFirebaseListeners() {
     _reqSub?.cancel();
     _respSub?.cancel();
-    _inviteSub?.cancel();
-    _outgoingInviteSub?.cancel();
-    _connSub?.cancel();
+    _allLocSub?.cancel();
     _msgSub?.cancel();
     _gpsSub?.cancel();
-    for (final sub in _peerLocationSubs.values) {
-      sub.cancel();
-    }
-    _peerLocationSubs.clear();
 
     if (!_firebaseSync.firebaseReady || _userEmail.isEmpty) return;
 
-    // 1. Watch accepted connections (both sides)
-    _connSub = _firebaseSync.watchConnections(_userEmail)?.listen((event) {
+    final myKey = FirebaseSyncService.emailKey(_userEmail);
+
+    // 1. AUTO-CONNECT ALL active app users directly from `locations/` (no requests needed!)
+    _allLocSub = _firebaseSync.watchAllLocations()?.listen((event) {
       final raw = event.snapshot.value;
-      final updatedAccepted = <ConnectionRecord>[];
-      final acceptedKeys = <String>{};
+      final autoConnected = <ConnectionRecord>[];
 
       if (raw is Map) {
         raw.forEach((key, val) {
-          if (val is Map) {
-            final peerEmail = val['peerEmail']?.toString() ?? key.toString();
-            final peerName = val['peerName']?.toString() ?? peerEmail;
-            final normKey = FirebaseSyncService.emailKey(peerEmail);
-            acceptedKeys.add(normKey);
+          if (val is! Map) return;
+          final peerEmail = (val['email']?.toString() ?? '').trim().toLowerCase();
+          if (peerEmail.isEmpty) return;
+          final normKey = FirebaseSyncService.emailKey(peerEmail);
+          if (normKey == myKey) return;
 
-            final existing = _connections.where(
-              (c) => FirebaseSyncService.emailKey(c.peerEmail) == normKey,
-            );
-            final prev = existing.isNotEmpty ? existing.first : null;
+          final sharing = val['sharingEnabled'] == true;
+          final lat = (val['lat'] as num?)?.toDouble();
+          final lng = (val['lng'] as num?)?.toDouble();
+          final heading = (val['heading'] as num?)?.toDouble() ?? 0.0;
+          final speed = (val['speed'] as num?)?.toInt() ?? 0;
+          final name = (val['name']?.toString().trim().isNotEmpty ?? false)
+              ? val['name'].toString().trim()
+              : peerEmail.split('@').first;
 
-            updatedAccepted.add(
-              ConnectionRecord(
-                id: 'CONN-$normKey',
-                peerName: peerName,
-                peerEmail: peerEmail,
-                status: 'accepted',
-                peerSharingEnabled: prev?.peerSharingEnabled ?? false,
-                peerLocation: prev?.peerLocation,
-                peerHeadingDeg: prev?.peerHeadingDeg ?? 0,
-                peerSpeedKmh: prev?.peerSpeedKmh ?? 0,
-              ),
-            );
-            _watchPeerGps(peerEmail);
-          }
+          autoConnected.add(
+            ConnectionRecord(
+              id: 'AUTO-$normKey',
+              peerName: name,
+              peerEmail: peerEmail,
+              status: 'accepted',
+              peerSharingEnabled: sharing,
+              peerLocation:
+                  (sharing && lat != null && lng != null) ? LatLng(lat, lng) : null,
+              peerHeadingDeg: heading,
+              peerSpeedKmh: speed,
+            ),
+          );
         });
       }
 
-      final pending = _connections
-          .where(
-            (c) =>
-                c.status != 'accepted' &&
-                !acceptedKeys
-                    .contains(FirebaseSyncService.emailKey(c.peerEmail)),
-          )
-          .toList();
-
-      _connections = [...updatedAccepted, ...pending];
-      notifyListeners();
-    });
-
-    // 2. Watch incoming invitations
-    _inviteSub =
-        _firebaseSync.watchIncomingInvitations(_userEmail)?.listen((event) {
-      final raw = event.snapshot.value;
-      if (raw is! Map) return;
-      raw.forEach((key, val) {
-        if (val is Map) {
-          final status = val['status']?.toString() ?? 'pending';
-          if (status != 'pending') return;
-          final peerEmail = val['fromEmail']?.toString() ?? key.toString();
-          final peerName = val['fromName']?.toString() ?? peerEmail;
-          final normKey = FirebaseSyncService.emailKey(peerEmail);
-
-          final already = _connections.any(
-            (c) => FirebaseSyncService.emailKey(c.peerEmail) == normKey,
-          );
-          if (!already) {
-            _connections = [
-              ..._connections,
-              ConnectionRecord(
-                id: 'INV-$normKey',
-                peerName: peerName,
-                peerEmail: peerEmail,
-                status: 'pending_incoming',
-              ),
-            ];
-            _addLog('Invitation received from $peerName ($peerEmail)');
-          }
+      // Show vehicles actively sharing GPS first
+      autoConnected.sort((a, b) {
+        if (a.peerSharingEnabled != b.peerSharingEnabled) {
+          return a.peerSharingEnabled ? -1 : 1;
         }
+        return a.peerName.compareTo(b.peerName);
       });
+
+      _connections = autoConnected;
       notifyListeners();
     });
 
-    // 3. Watch outgoing invitations status
-    _outgoingInviteSub =
-        _firebaseSync.watchOutgoingInvitations(_userEmail)?.listen((event) {
-      final raw = event.snapshot.value;
-      if (raw is! Map) return;
-      raw.forEach((key, val) {
-        if (val is Map) {
-          final status = val['status']?.toString() ?? 'pending';
-          final peerEmail = val['toEmail']?.toString() ?? key.toString();
-          final peerName = val['toName']?.toString() ?? peerEmail;
-          final normKey = FirebaseSyncService.emailKey(peerEmail);
-          final idx = _connections.indexWhere(
-            (c) => FirebaseSyncService.emailKey(c.peerEmail) == normKey,
-          );
-          if (status == 'pending' && idx == -1) {
-            _connections = [
-              ..._connections,
-              ConnectionRecord(
-                id: 'OUT-$normKey',
-                peerName: peerName,
-                peerEmail: peerEmail,
-                status: 'pending_outgoing',
-              ),
-            ];
-          } else if (status == 'declined' && idx != -1) {
-            _connections.removeAt(idx);
-          }
-        }
-      });
-      notifyListeners();
-    });
-
-    // 4. Stream REAL device GPS continuously (foreground + background service!)
+    // 2. Stream REAL device GPS continuously (foreground + background service!)
     _publishSelfLocation();
     _gpsSub = _firebaseSync.getDeviceGpsStream()?.listen((pos) {
       final now = DateTime.now();
@@ -863,42 +791,6 @@ class VanetController extends ChangeNotifier {
     });
   }
 
-  void _watchPeerGps(String peerEmail) {
-    final normKey = FirebaseSyncService.emailKey(peerEmail);
-    if (_peerLocationSubs.containsKey(normKey)) return;
-
-    final sub = _firebaseSync.watchPeerLocation(peerEmail)?.listen((event) {
-      final raw = event.snapshot.value;
-      if (raw is! Map) return;
-      final sharing = raw['sharingEnabled'] == true;
-      final lat = (raw['lat'] as num?)?.toDouble();
-      final lng = (raw['lng'] as num?)?.toDouble();
-      final heading = (raw['heading'] as num?)?.toDouble() ?? 0.0;
-      final speed = (raw['speed'] as num?)?.toInt() ?? 0;
-      final name = raw['name']?.toString();
-
-      final cIdx = _connections.indexWhere(
-        (c) => FirebaseSyncService.emailKey(c.peerEmail) == normKey,
-      );
-      if (cIdx != -1) {
-        _connections[cIdx] = _connections[cIdx].copyWith(
-          peerName: (name != null && name.isNotEmpty) ? name : null,
-          peerSharingEnabled: sharing,
-          peerLocation:
-              (sharing && lat != null && lng != null) ? LatLng(lat, lng) : null,
-          clearPeerLocation: !sharing,
-          peerHeadingDeg: heading,
-          peerSpeedKmh: speed,
-        );
-      }
-      notifyListeners();
-    });
-
-    if (sub != null) {
-      _peerLocationSubs[normKey] = sub;
-    }
-  }
-
   Future<void> signOut() async {
     _bgHeartbeatTimer?.cancel();
     BackgroundRunnerService.stop();
@@ -910,15 +802,9 @@ class VanetController extends ChangeNotifier {
     await _firebaseSync.signOut();
     _reqSub?.cancel();
     _respSub?.cancel();
-    _inviteSub?.cancel();
-    _outgoingInviteSub?.cancel();
-    _connSub?.cancel();
+    _allLocSub?.cancel();
     _msgSub?.cancel();
     _gpsSub?.cancel();
-    for (final sub in _peerLocationSubs.values) {
-      sub.cancel();
-    }
-    _peerLocationSubs.clear();
     _connections = [];
     _alerts = [];
     _dismissedAlertIds.clear();
@@ -1057,59 +943,27 @@ class VanetController extends ChangeNotifier {
       _connections = [
         ..._connections,
         ConnectionRecord(
-          id: 'OUT-$normKey',
+          id: 'AUTO-$normKey',
           peerName: peerName,
           peerEmail: cleanEmail,
-          status: 'pending_outgoing',
+          status: 'accepted',
         ),
       ];
     }
-
-    await _firebaseSync.sendConnectionInvitation(
-      fromEmail: _userEmail,
-      fromName: _userName,
-      toEmail: cleanEmail,
-      toName: peerName,
-    );
-    _addLog('Invitation sent to $peerName ($cleanEmail)');
     notifyListeners();
   }
 
   Future<void> acceptConnection(String connId) async {
     final idx = _connections.indexWhere((c) => c.id == connId);
     if (idx == -1) return;
-    final peer = _connections[idx];
-    _connections[idx] = peer.copyWith(status: 'accepted');
-
-    await _firebaseSync.respondToInvitation(
-      myEmail: _userEmail,
-      myName: _userName,
-      peerEmail: peer.peerEmail,
-      peerName: peer.peerName,
-      accept: true,
-    );
-    if (_firebaseSync.firebaseReady) {
-      _watchPeerGps(peer.peerEmail);
-      _publishSelfLocation();
-    }
-    _addLog('Connected with ${peer.peerName} (${peer.peerEmail})');
+    _connections[idx] = _connections[idx].copyWith(status: 'accepted');
     notifyListeners();
   }
 
   Future<void> declineOrRemoveConnection(String connId) async {
     final idx = _connections.indexWhere((c) => c.id == connId);
     if (idx == -1) return;
-    final peer = _connections[idx];
-    final normKey = FirebaseSyncService.emailKey(peer.peerEmail);
-    _peerLocationSubs[normKey]?.cancel();
-    _peerLocationSubs.remove(normKey);
     _connections.removeAt(idx);
-
-    await _firebaseSync.removeConnection(
-      myEmail: _userEmail,
-      peerEmail: peer.peerEmail,
-    );
-    _addLog('Disconnected from ${peer.peerName}');
     notifyListeners();
   }
 
@@ -1415,14 +1269,9 @@ class VanetController extends ChangeNotifier {
     _authSub?.cancel();
     _reqSub?.cancel();
     _respSub?.cancel();
-    _inviteSub?.cancel();
-    _outgoingInviteSub?.cancel();
-    _connSub?.cancel();
+    _allLocSub?.cancel();
     _msgSub?.cancel();
     _gpsSub?.cancel();
-    for (final sub in _peerLocationSubs.values) {
-      sub.cancel();
-    }
     super.dispose();
   }
 }

@@ -3,7 +3,7 @@ import '../services/firebase_sync_service.dart';
 import '../state/vanet_controller.dart';
 import '../theme/vanet_theme.dart';
 
-class ConnectionsScreen extends StatefulWidget {
+class ConnectionsScreen extends StatelessWidget {
   const ConnectionsScreen({
     super.key,
     required this.controller,
@@ -18,249 +18,175 @@ class ConnectionsScreen extends StatefulWidget {
   final bool embedded;
 
   @override
-  State<ConnectionsScreen> createState() => _ConnectionsScreenState();
-}
-
-class _ConnectionsScreenState extends State<ConnectionsScreen> {
-  final _emailCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _sendInvitation() async {
-    final email = _emailCtrl.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid Gmail address'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-
-    await widget.controller.invitePeerByEmail(
-      email: email,
-      name: _nameCtrl.text,
-    );
-    _emailCtrl.clear();
-    _nameCtrl.clear();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Invitation sent to the other driver\'s Gmail!'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.controller,
+      animation: controller,
       builder: (context, _) {
-        final c = widget.controller;
-        final accepted =
-            c.connections.where((e) => e.status == 'accepted').toList();
-        final pending =
-            c.connections.where((e) => e.status != 'accepted').toList();
+        final c = controller;
+        final peers = c.connections;
+        final activeSharingCount =
+            peers.where((p) => p.peerSharingEnabled).length;
 
         final body = ListView(
           padding: const EdgeInsets.all(14),
           children: [
-              // Invite by Gmail Card
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: VanetColors.border),
-                ),
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Connect Driver by Gmail',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: VanetColors.textDark,
-                      ),
+            // Auto-Connected Live Mesh Status Banner (no requests / invitations!)
+            Container(
+              decoration: BoxDecoration(
+                color: VanetColors.softBlueBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: VanetColors.primaryBlue,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your Gmail: ${c.userEmail}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: VanetColors.textMuted,
-                      ),
+                    child: const Icon(
+                      Icons.wifi_tethering_rounded,
+                      color: Colors.white,
+                      size: 22,
                     ),
-                    const SizedBox(height: 10),
-                    Row(
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: _emailCtrl,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              hintText: 'friend@gmail.com',
-                              labelText: 'Peer Gmail',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
+                        const Text(
+                          'Auto-Connected Live Mesh',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: VanetColors.navyBar,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: _nameCtrl,
-                            decoration: const InputDecoration(
-                              hintText: 'Alex',
-                              labelText: 'Name (optional)',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'You: ${c.userEmail} • Everyone using this app is automatically connected — no invitations or requests needed.',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: VanetColors.textDark,
+                            height: 1.3,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    ElevatedButton.icon(
-                      onPressed: _sendInvitation,
-                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
-                      label: const Text('Send Invitation'),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Connected Two-Way Vehicles
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Connected Vehicles (Live Two-Way GPS)',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: VanetColors.textDark,
-                      ),
-                    ),
                   ),
-                  if (accepted.isNotEmpty)
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final count = await c.sendTrafficRequestToAllPeers();
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Asked all $count connected vehicle(s): "Traffic or not?"',
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.campaign_rounded, size: 18),
-                      label: Text('Ask All (${accepted.length})'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: VanetColors.primaryBlue,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                 ],
               ),
-              const SizedBox(height: 8),
-              if (accepted.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: VanetColors.border),
-                  ),
-                  child: const Text(
-                    'No connected vehicles yet. Enter the other driver\'s Google/Gmail address above and tap Send Invitation. Once they accept, both cars appear on the real map.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: VanetColors.textMuted,
+            ),
+
+            const SizedBox(height: 14),
+
+            // Header + Ask All button
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'All Live Vehicles ($activeSharingCount active / ${peers.length} total)',
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: VanetColors.textDark,
                     ),
                   ),
-                )
-              else
-                ...accepted.map(
-                  (peer) => _buildConnectedCard(context, c, peer),
                 ),
+                if (peers.isNotEmpty)
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final count = await c.sendTrafficRequestToAllPeers();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Asked all $count connected vehicle(s): "Traffic or not?"',
+                          ),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.campaign_rounded, size: 18),
+                    label: Text('Ask All (${peers.length})'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: VanetColors.primaryBlue,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
 
-              // Incoming "Traffic or Not?" questions
-              if (c.incomingTrafficRequests.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'Incoming Traffic Questions',
+            if (peers.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: VanetColors.border),
+                ),
+                child: const Text(
+                  'Waiting for other vehicles to open the app. As soon as another user signs in with GPS enabled, they connect here and on your map automatically.',
                   style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: VanetColors.textDark,
+                    fontSize: 13,
+                    color: VanetColors.textMuted,
+                    height: 1.35,
                   ),
                 ),
-                const SizedBox(height: 8),
-                ...c.incomingTrafficRequests.map(
-                  (req) => _buildIncomingTrafficCard(context, c, req),
-                ),
-              ],
+              )
+            else
+              ...peers.map((peer) => _buildConnectedCard(context, c, peer)),
 
-              // Outgoing "Traffic or Not?" requests
-              if (c.outgoingTrafficRequests.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'Sent "Traffic or Not?" Requests',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: VanetColors.textDark,
-                  ),
+            // Incoming "Traffic or Not?" questions
+            if (c.incomingTrafficRequests.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Incoming Traffic Questions',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: VanetColors.textDark,
                 ),
-                const SizedBox(height: 8),
-                ...c.outgoingTrafficRequests.map(
-                  (req) => _buildOutgoingTrafficCard(req),
-                ),
-              ],
+              ),
+              const SizedBox(height: 8),
+              ...c.incomingTrafficRequests.map(
+                (req) => _buildIncomingTrafficCard(context, c, req),
+              ),
+            ],
 
-              // Pending Invitations
-              if (pending.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'Pending Invitations',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: VanetColors.textDark,
-                  ),
+            // Outgoing "Traffic or Not?" requests
+            if (c.outgoingTrafficRequests.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Sent "Traffic or Not?" Requests',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: VanetColors.textDark,
                 ),
-                const SizedBox(height: 8),
-                ...pending.map((p) => _buildPendingCard(c, p)),
-              ],
+              ),
+              const SizedBox(height: 8),
+              ...c.outgoingTrafficRequests.map(
+                (req) => _buildOutgoingTrafficCard(req),
+              ),
+            ],
           ],
         );
 
-        if (widget.embedded) {
+        if (embedded) {
           return body;
         }
 
@@ -269,9 +195,9 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
             titleSpacing: 16,
             title: const Row(
               children: [
-                Icon(Icons.people_outline_rounded, size: 22),
+                Icon(Icons.wifi_tethering_rounded, size: 22),
                 SizedBox(width: 10),
-                Text('Connections & Traffic'),
+                Text('Live Connected Vehicles'),
               ],
             ),
           ),
@@ -286,12 +212,17 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
     VanetController c,
     ConnectionRecord peer,
   ) {
+    final sharing = peer.peerSharingEnabled;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: VanetColors.border),
+        border: Border.all(
+          color: sharing
+              ? VanetColors.successGreen.withValues(alpha: 0.45)
+              : VanetColors.border,
+        ),
       ),
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -303,12 +234,16 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: VanetColors.successGreenSoft,
+                  color: sharing
+                      ? VanetColors.successGreenSoft
+                      : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.directions_car_filled_rounded,
-                  color: VanetColors.successGreen,
+                  color: sharing
+                      ? VanetColors.successGreen
+                      : VanetColors.textMuted,
                 ),
               ),
               const SizedBox(width: 12),
@@ -325,7 +260,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                       ),
                     ),
                     Text(
-                      '${peer.peerEmail} • ${peer.peerSharingEnabled ? "Sharing GPS (${peer.peerSpeedKmh} km/h)" : "Waiting for GPS"}',
+                      '${peer.peerEmail} • ${sharing ? "Live GPS (${peer.peerSpeedKmh} km/h)" : "GPS paused"}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: VanetColors.textMuted,
@@ -340,45 +275,24 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                   color: VanetColors.primaryBlue,
                 ),
                 tooltip: 'See on map',
-                onPressed: widget.onOpenMap,
+                onPressed: onOpenMap,
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    await c.sendTrafficRequestToPeer(peer);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Asked ${peer.peerName}: "Traffic or not?"',
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.traffic_rounded, size: 18),
-                  label: const Text('Ask Traffic or Not?'),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await c.sendTrafficRequestToPeer(peer);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Asked ${peer.peerName}: "Traffic or not?"'),
+                  behavior: SnackBarBehavior.floating,
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: () => c.declineOrRemoveConnection(peer.id),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: VanetColors.alertRed,
-                  side: const BorderSide(color: VanetColors.alertRed),
-                  minimumSize: const Size(86, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: const Text('Stop'),
-              ),
-            ],
+              );
+            },
+            icon: const Icon(Icons.traffic_rounded, size: 18),
+            label: const Text('Ask Traffic or Not?'),
           ),
         ],
       ),
@@ -428,7 +342,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                 ),
                 child: Text(
                   isPending
-                      ? 'Waiting peer reply'
+                      ? 'Waiting reply'
                       : (isYes ? 'YES: Traffic!' : 'NO: Clear'),
                   style: TextStyle(
                     fontSize: 11.5,
@@ -540,64 +454,6 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
                     ? VanetColors.warningOrange
                     : VanetColors.successGreen,
               ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPendingCard(VanetController c, ConnectionRecord peer) {
-    final isIncoming = peer.status == 'pending_incoming';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: VanetColors.border),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  peer.peerName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                ),
-                Text(
-                  '${peer.peerEmail} • ${isIncoming ? "Wants to share live location" : "Waiting for peer to accept"}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: VanetColors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (isIncoming) ...[
-            ElevatedButton(
-              onPressed: () => c.acceptConnection(peer.id),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(76, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: const Text('Accept'),
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(Icons.close, color: VanetColors.alertRed),
-              onPressed: () => c.declineOrRemoveConnection(peer.id),
-            ),
-          ] else
-            IconButton(
-              icon: const Icon(Icons.close, color: VanetColors.textMuted),
-              tooltip: 'Cancel invitation',
-              onPressed: () => c.declineOrRemoveConnection(peer.id),
             ),
         ],
       ),

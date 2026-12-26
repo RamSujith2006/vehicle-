@@ -136,22 +136,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No real road segments loaded yet'), findsOneWidget);
 
-      // Switch to Peers sub-tab and send an invitation
+      // Switch to Peers sub-tab -> auto-connected live mesh (no invitations needed!)
       await tester.tap(find.text('Peers'));
       await tester.pumpAndSettle();
-      expect(find.text('Your Gmail: driver.a@gmail.com'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Peer Gmail'),
-        'friend@gmail.com',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Name (optional)'),
-        'Priya Car',
-      );
-      await tester.tap(find.text('Send Invitation'));
-      await tester.pumpAndSettle();
-      expect(find.text('Priya Car'), findsOneWidget);
+      expect(find.text('Auto-Connected Live Mesh'), findsOneWidget);
+      expect(find.text('Send Invitation'), findsNothing);
+      expect(find.text('Peer Gmail'), findsNothing);
 
       // 4. Alerts tab starts empty
       await tester.tap(find.text('Alerts'));
