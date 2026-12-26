@@ -467,7 +467,7 @@ class VanetController extends ChangeNotifier {
       final selfPos = _userGpsLocation ?? _mapCenter;
       if (_updateTracker(
         key: selfKey,
-        name: _userName.isEmpty ? 'Your Vehicle' : _userName,
+        name: 'Your Vehicle',
         roadName: _primaryRoadName,
         position: selfPos,
         now: now,
@@ -476,14 +476,15 @@ class VanetController extends ChangeNotifier {
       }
     }
 
-    // Update every online peer tracker
-    for (final conn in _connections) {
+    // Update every online peer tracker (using anonymous Vehicle 1, 2, 3... labels)
+    for (var i = 0; i < _connections.length; i++) {
+      final conn = _connections[i];
       if (!conn.peerSharingEnabled || conn.peerLocation == null) continue;
       final peerKey = FirebaseSyncService.emailKey(conn.peerEmail);
       activeKeys.add(peerKey);
       if (_updateTracker(
         key: peerKey,
-        name: conn.peerName,
+        name: 'Vehicle ${i + 1}',
         roadName: _primaryRoadName,
         position: conn.peerLocation!,
         now: now,
@@ -640,11 +641,12 @@ class VanetController extends ChangeNotifier {
   }
 
   /// Keeps only genuinely ONLINE peers whose heartbeat is fresh (< 60s old).
+  /// Assigns anonymous sequential labels (`Vehicle 1`, `Vehicle 2`, ...) for privacy.
   void _rebuildOnlinePeers() {
     if (_rawPeerLocations.isEmpty) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final myKey = FirebaseSyncService.emailKey(_userEmail);
-    final onlinePeers = <ConnectionRecord>[];
+    final freshKeys = <String>[];
 
     _rawPeerLocations.forEach((normKey, val) {
       if (normKey == myKey) return;
@@ -659,18 +661,27 @@ class VanetController extends ChangeNotifier {
       if (!sharing || !isOnline || !isFresh || lat == null || lng == null) {
         return; // Hide offline / stale devices completely!
       }
+      freshKeys.add(normKey);
+    });
 
+    // Sort deterministically so Vehicle 1, Vehicle 2, ... labels stay stable
+    freshKeys.sort();
+
+    final onlinePeers = <ConnectionRecord>[];
+    for (var i = 0; i < freshKeys.length; i++) {
+      final normKey = freshKeys[i];
+      final val = _rawPeerLocations[normKey]!;
       final peerEmail = (val['email']?.toString() ?? '').trim().toLowerCase();
+      final lat = (val['lat'] as num).toDouble();
+      final lng = (val['lng'] as num).toDouble();
       final heading = (val['heading'] as num?)?.toDouble() ?? 0.0;
       final speed = (val['speed'] as num?)?.toInt() ?? 0;
-      final name = (val['name']?.toString().trim().isNotEmpty ?? false)
-          ? val['name'].toString().trim()
-          : peerEmail.split('@').first;
+      final anonLabel = 'Vehicle ${i + 1}';
 
       onlinePeers.add(
         ConnectionRecord(
           id: 'AUTO-$normKey',
-          peerName: name,
+          peerName: anonLabel,
           peerEmail: peerEmail,
           status: 'accepted',
           peerSharingEnabled: true,
@@ -679,9 +690,8 @@ class VanetController extends ChangeNotifier {
           peerSpeedKmh: speed,
         ),
       );
-    });
+    }
 
-    onlinePeers.sort((a, b) => a.peerName.compareTo(b.peerName));
     _connections = onlinePeers;
   }
 
@@ -712,17 +722,19 @@ class VanetController extends ChangeNotifier {
       ),
     ];
 
-    for (final conn in _connections) {
+    for (var i = 0; i < _connections.length; i++) {
+      final conn = _connections[i];
       if (conn.status == 'accepted' &&
           conn.peerSharingEnabled &&
           conn.peerLocation != null) {
         final peerStoppedSec = stationarySecondsFor(conn.peerEmail);
         final peerTraffic = isVehicleInTraffic(conn.peerEmail);
+        final anonLabel = 'Vehicle ${i + 1}';
         list.add(
           RealVehicleNode(
-            id: conn.peerEmail,
-            name: conn.peerName,
-            email: conn.peerEmail,
+            id: anonLabel,
+            name: anonLabel,
+            email: '',
             isSelf: false,
             position: conn.peerLocation!,
             headingRad: conn.peerHeadingDeg * math.pi / 180.0,
@@ -1228,9 +1240,7 @@ class VanetController extends ChangeNotifier {
     final normKey = FirebaseSyncService.emailKey(cleanEmail);
     if (normKey == FirebaseSyncService.emailKey(_userEmail)) return;
 
-    final peerName = (name == null || name.trim().isEmpty)
-        ? cleanEmail.split('@').first
-        : name.trim();
+    final peerLabel = 'Vehicle ${_connections.length + 1}';
 
     if (!_connections
         .any((c) => FirebaseSyncService.emailKey(c.peerEmail) == normKey)) {
@@ -1238,7 +1248,7 @@ class VanetController extends ChangeNotifier {
         ..._connections,
         ConnectionRecord(
           id: 'AUTO-$normKey',
-          peerName: peerName,
+          peerName: peerLabel,
           peerEmail: cleanEmail,
           status: 'accepted',
         ),
@@ -1332,13 +1342,12 @@ class VanetController extends ChangeNotifier {
     final alert = VanetAlertItem(
       id: alertId,
       title: 'Traffic Alert Confirmed',
-      subtitle: 'Connected vehicle ($peerLabel) replied YES: Traffic ahead',
+      subtitle: 'Nearby vehicle replied YES: Traffic ahead',
       bannerTitle: 'Traffic reported ahead!',
       location: roadName,
       createdAt: DateTime.now(),
-      vehicleId: peerLabel,
-      detailMessage:
-          'Confirmed YES by $peerLabel on $roadName. Reroute recommended.',
+      vehicleId: 'Anonymous Vehicle',
+      detailMessage: 'Traffic confirmed ahead on $roadName. Reroute recommended.',
       pinLatLng: location,
       severity: VanetAlertSeverity.warning,
       showMapPreview: true,
@@ -1347,10 +1356,10 @@ class VanetController extends ChangeNotifier {
     _selectedAlertIndex = 0;
     _showVehicleInspector = false;
     _runPipelineInternal();
-    _addLog('ALERT: $peerLabel replied YES (Traffic on $roadName)');
+    _addLog('ALERT: Traffic reported on $roadName');
     _emitBackgroundNotification(
       title: 'Traffic Alert Confirmed',
-      body: '$peerLabel reported traffic ahead on $roadName',
+      body: 'Nearby vehicle reported traffic ahead on $roadName',
       tag: alertId,
     );
     notifyListeners();

@@ -64,7 +64,7 @@ class ConnectionsScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Auto-Connected Live Mesh',
+                          'Privacy Mode: Anonymous Live Vehicles',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -72,9 +72,9 @@ class ConnectionsScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          'You: ${c.userEmail} • Any vehicle staying in the same place for 1 minute is automatically marked as Traffic — no need to ask.',
-                          style: const TextStyle(
+                        const Text(
+                          'Names & Gmail are hidden. Online cars appear as Vehicle 1, Vehicle 2, ... and stopped cars (1+ min) auto-mark as Traffic.',
+                          style: TextStyle(
                             fontSize: 12,
                             color: VanetColors.textDark,
                             height: 1.3,
@@ -117,7 +117,10 @@ class ConnectionsScreen extends StatelessWidget {
                 ),
               )
             else
-              ...peers.map((peer) => _buildConnectedCard(context, c, peer)),
+              ...List.generate(
+                peers.length,
+                (i) => _buildConnectedCard(context, c, peers[i], i + 1),
+              ),
           ],
         );
 
@@ -146,7 +149,9 @@ class ConnectionsScreen extends StatelessWidget {
     BuildContext context,
     VanetController c,
     ConnectionRecord peer,
+    int vehicleNumber,
   ) {
+    final displayLabel = 'Vehicle $vehicleNumber';
     final stoppedSec = c.stationarySecondsFor(peer.peerEmail);
     final inTraffic = c.isVehicleInTraffic(peer.peerEmail);
     final accent = inTraffic
@@ -194,16 +199,16 @@ class ConnectionsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  peer.peerName,
+                  displayLabel,
                   style: const TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                     color: VanetColors.textDark,
                   ),
                 ),
-                Text(
-                  peer.peerEmail,
-                  style: const TextStyle(
+                const Text(
+                  'Anonymous Live GPS',
+                  style: TextStyle(
                     fontSize: 12,
                     color: VanetColors.textMuted,
                   ),

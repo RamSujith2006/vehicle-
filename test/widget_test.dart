@@ -109,11 +109,11 @@ void main() {
       expect(find.text('BG LIVE'), findsOneWidget);
       expect(find.text('No Other Vehicles Online'), findsOneWidget);
 
-      // 3. Navigate directly to Peers tab -> auto-connected live mesh (no Pipeline / Real Roads tabs!)
+      // 3. Navigate directly to Peers tab -> anonymous privacy labels (no names/gmail!)
       await tester.tap(find.text('Peers'));
       await tester.pumpAndSettle();
       expect(find.text('Live Connected Vehicles'), findsOneWidget);
-      expect(find.text('Auto-Connected Live Mesh'), findsOneWidget);
+      expect(find.text('Privacy Mode: Anonymous Live Vehicles'), findsOneWidget);
       expect(find.text('Pipeline'), findsNothing);
       expect(find.text('Send Invitation'), findsNothing);
       expect(find.text('Peer Gmail'), findsNothing);
@@ -198,6 +198,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Online Vehicles (2)'), findsOneWidget);
+      expect(find.text('Vehicle 1'), findsOneWidget);
+      expect(find.text('Vehicle 2'), findsOneWidget);
+      expect(find.text('ram@gmail.com'), findsNothing);
+      expect(find.text('sam@gmail.com'), findsNothing);
+      expect(find.text('Ram'), findsNothing);
+      expect(find.text('Sam'), findsNothing);
       expect(find.text('Ask Traffic or Not?'), findsNothing);
       expect(find.text('Ask All (2)'), findsNothing);
     },
