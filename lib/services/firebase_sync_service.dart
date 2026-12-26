@@ -549,6 +549,27 @@ class FirebaseSyncService {
     await _db!.ref('messages/${emailKey(myEmail)}').remove();
   }
 
+  /// Checks/requests background location permission on native mobile platforms.
+  Future<LocationPermission> ensureLocationPermission() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      return perm;
+    } catch (_) {
+      return LocationPermission.unableToDetermine;
+    }
+  }
+
+  Future<bool> openAppLocationSettings() async {
+    try {
+      return await Geolocator.openAppSettings();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Stream<Position>? getDeviceGpsStream() {
     try {
       LocationSettings settings;

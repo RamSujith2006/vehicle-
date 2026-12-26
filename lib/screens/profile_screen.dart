@@ -709,6 +709,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                     const SizedBox(height: 12),
 
+                    // Background Execution Requirement Card (Browser vs Android APK)
+                    _buildCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                AppDownloadService.isWeb
+                                    ? Icons.info_outline_rounded
+                                    : Icons.battery_saver_rounded,
+                                color: AppDownloadService.isWeb
+                                    ? VanetColors.warningOrange
+                                    : VanetColors.successGreen,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      AppDownloadService.isWeb
+                                          ? 'Running Outside the App Requires APK'
+                                          : 'Keep Running Outside the App',
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: VanetColors.textDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      AppDownloadService.isWeb
+                                          ? 'Browsers (Chrome/Safari) freeze web tabs when you press Home or lock your phone. Install the native Android APK below so the foreground GPS service keeps running 24/7.'
+                                          : 'In Android App Settings, set Location → "Allow all the time" and Battery → "Unrestricted" so the foreground service stays alive when you exit the app.',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: VanetColors.textMuted,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (!AppDownloadService.isWeb) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: () => c.openDeviceAppSettings(),
+                              icon: const Icon(Icons.settings_applications_rounded, size: 18),
+                              label: const Text('Open Location & Battery Settings'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
                     // Download App Card (Phone & Desktop)
                     _buildDownloadAppCard(context),
 

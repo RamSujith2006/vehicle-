@@ -356,6 +356,10 @@ class VanetController extends ChangeNotifier {
     return perm;
   }
 
+  Future<bool> openDeviceAppSettings() {
+    return _firebaseSync.openAppLocationSettings();
+  }
+
   void _emitBackgroundNotification({
     required String title,
     required String body,
