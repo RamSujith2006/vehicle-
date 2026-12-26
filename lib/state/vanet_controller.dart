@@ -210,6 +210,9 @@ class VanetController extends ChangeNotifier {
   int _activeMessages = 0;
   late VanetPipelineSnapshot _pipeline;
 
+  static const int _onlineFreshnessMs = 60 * 1000; // 60 seconds
+
+  final Map<String, Map<String, dynamic>> _rawPeerLocations = {};
   List<ConnectionRecord> _connections = [];
   final List<TrafficCheckRequest> _outgoingTrafficRequests = [];
   final List<TrafficCheckRequest> _incomingTrafficRequests = [];
@@ -419,11 +422,58 @@ class VanetController extends ChangeNotifier {
     if (_isLoggedIn) {
       _publishSelfLocation();
     }
+    _rebuildOnlinePeers();
     _runPipelineInternal();
     _addLog(
       'Background sync #$_backgroundCycleCount • ${_pipeline.authAlgorithmLabel} (${_pipeline.telemetry.roadName})',
     );
     notifyListeners();
+  }
+
+  /// Keeps only genuinely ONLINE peers whose heartbeat is fresh (< 60s old).
+  void _rebuildOnlinePeers() {
+    if (_rawPeerLocations.isEmpty) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final myKey = FirebaseSyncService.emailKey(_userEmail);
+    final onlinePeers = <ConnectionRecord>[];
+
+    _rawPeerLocations.forEach((normKey, val) {
+      if (normKey == myKey) return;
+      final sharing = val['sharingEnabled'] == true;
+      final isOnline = val['isOnline'] != false;
+      final updatedAtMs = (val['updatedAt'] as num?)?.toInt() ?? 0;
+      final isFresh =
+          updatedAtMs > 0 && (nowMs - updatedAtMs).abs() <= _onlineFreshnessMs;
+      final lat = (val['lat'] as num?)?.toDouble();
+      final lng = (val['lng'] as num?)?.toDouble();
+
+      if (!sharing || !isOnline || !isFresh || lat == null || lng == null) {
+        return; // Hide offline / stale devices completely!
+      }
+
+      final peerEmail = (val['email']?.toString() ?? '').trim().toLowerCase();
+      final heading = (val['heading'] as num?)?.toDouble() ?? 0.0;
+      final speed = (val['speed'] as num?)?.toInt() ?? 0;
+      final name = (val['name']?.toString().trim().isNotEmpty ?? false)
+          ? val['name'].toString().trim()
+          : peerEmail.split('@').first;
+
+      onlinePeers.add(
+        ConnectionRecord(
+          id: 'AUTO-$normKey',
+          peerName: name,
+          peerEmail: peerEmail,
+          status: 'accepted',
+          peerSharingEnabled: true,
+          peerLocation: LatLng(lat, lng),
+          peerHeadingDeg: heading,
+          peerSpeedKmh: speed,
+        ),
+      );
+    });
+
+    onlinePeers.sort((a, b) => a.peerName.compareTo(b.peerName));
+    _connections = onlinePeers;
   }
 
   // ==================== Getters ====================
@@ -609,7 +659,7 @@ class VanetController extends ChangeNotifier {
     return (success: res.success, message: res.message);
   }
 
-  void _publishSelfLocation() {
+  void _publishSelfLocation({bool isOnline = true}) {
     if (!_isLoggedIn || !_firebaseSync.firebaseReady || _userEmail.isEmpty) {
       return;
     }
@@ -621,7 +671,8 @@ class VanetController extends ChangeNotifier {
       position: pos,
       headingDeg: _userHeadingRad * 180.0 / math.pi,
       speedKmh: _userSpeedKmh,
-      sharingEnabled: _locationSharingEnabled,
+      sharingEnabled: _locationSharingEnabled && isOnline,
+      isOnline: isOnline,
     );
   }
 
@@ -636,10 +687,10 @@ class VanetController extends ChangeNotifier {
 
     final myKey = FirebaseSyncService.emailKey(_userEmail);
 
-    // 1. AUTO-CONNECT ALL active app users directly from `locations/` (no requests needed!)
+    // 1. AUTO-CONNECT ONLY ONLINE active app users directly from `locations/`
     _allLocSub = _firebaseSync.watchAllLocations()?.listen((event) {
       final raw = event.snapshot.value;
-      final autoConnected = <ConnectionRecord>[];
+      _rawPeerLocations.clear();
 
       if (raw is Map) {
         raw.forEach((key, val) {
@@ -648,41 +699,11 @@ class VanetController extends ChangeNotifier {
           if (peerEmail.isEmpty) return;
           final normKey = FirebaseSyncService.emailKey(peerEmail);
           if (normKey == myKey) return;
-
-          final sharing = val['sharingEnabled'] == true;
-          final lat = (val['lat'] as num?)?.toDouble();
-          final lng = (val['lng'] as num?)?.toDouble();
-          final heading = (val['heading'] as num?)?.toDouble() ?? 0.0;
-          final speed = (val['speed'] as num?)?.toInt() ?? 0;
-          final name = (val['name']?.toString().trim().isNotEmpty ?? false)
-              ? val['name'].toString().trim()
-              : peerEmail.split('@').first;
-
-          autoConnected.add(
-            ConnectionRecord(
-              id: 'AUTO-$normKey',
-              peerName: name,
-              peerEmail: peerEmail,
-              status: 'accepted',
-              peerSharingEnabled: sharing,
-              peerLocation:
-                  (sharing && lat != null && lng != null) ? LatLng(lat, lng) : null,
-              peerHeadingDeg: heading,
-              peerSpeedKmh: speed,
-            ),
-          );
+          _rawPeerLocations[normKey] = Map<String, dynamic>.from(val);
         });
       }
 
-      // Show vehicles actively sharing GPS first
-      autoConnected.sort((a, b) {
-        if (a.peerSharingEnabled != b.peerSharingEnabled) {
-          return a.peerSharingEnabled ? -1 : 1;
-        }
-        return a.peerName.compareTo(b.peerName);
-      });
-
-      _connections = autoConnected;
+      _rebuildOnlinePeers();
       notifyListeners();
     });
 
@@ -850,13 +871,14 @@ class VanetController extends ChangeNotifier {
     _wakeLockActive = false;
 
     _locationSharingEnabled = false;
-    _publishSelfLocation();
+    _publishSelfLocation(isOnline: false);
     await _firebaseSync.signOut();
     _reqSub?.cancel();
     _respSub?.cancel();
     _allLocSub?.cancel();
     _msgSub?.cancel();
     _gpsSub?.cancel();
+    _rawPeerLocations.clear();
     _connections = [];
     _alerts = [];
     _dismissedAlertIds.clear();

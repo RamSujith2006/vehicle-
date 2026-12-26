@@ -333,10 +333,28 @@ class FirebaseSyncService {
     required double headingDeg,
     required int speedKmh,
     required bool sharingEnabled,
+    bool isOnline = true,
   }) async {
     if (!_firebaseReady || _db == null || email.trim().isEmpty) return;
     final key = emailKey(email);
-    await _db!.ref('locations/$key').set({
+    final ref = _db!.ref('locations/$key');
+
+    if (isOnline && sharingEnabled) {
+      // Automatically mark this device offline on Firebase server if connection drops / tab closes
+      try {
+        await ref.onDisconnect().update({
+          'isOnline': false,
+          'sharingEnabled': false,
+          'updatedAt': ServerValue.timestamp,
+        });
+      } catch (_) {}
+    } else {
+      try {
+        await ref.onDisconnect().cancel();
+      } catch (_) {}
+    }
+
+    await ref.set({
       'uid': uid,
       'email': email.trim().toLowerCase(),
       'name': name,
@@ -345,6 +363,7 @@ class FirebaseSyncService {
       'heading': headingDeg,
       'speed': speedKmh,
       'sharingEnabled': sharingEnabled,
+      'isOnline': isOnline,
       'updatedAt': ServerValue.timestamp,
     });
   }

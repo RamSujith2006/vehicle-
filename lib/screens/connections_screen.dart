@@ -24,8 +24,6 @@ class ConnectionsScreen extends StatelessWidget {
       builder: (context, _) {
         final c = controller;
         final peers = c.connections;
-        final activeSharingCount =
-            peers.where((p) => p.peerSharingEnabled).length;
 
         final body = ListView(
           padding: const EdgeInsets.all(14),
@@ -90,7 +88,7 @@ class ConnectionsScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'All Live Vehicles ($activeSharingCount active / ${peers.length} total)',
+                    'Online Vehicles (${peers.length})',
                     style: const TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -139,7 +137,7 @@ class ConnectionsScreen extends StatelessWidget {
                   border: Border.all(color: VanetColors.border),
                 ),
                 child: const Text(
-                  'Waiting for other vehicles to open the app. As soon as another user signs in with GPS enabled, they connect here and on your map automatically.',
+                  'No other vehicles are currently online. Only live online devices actively sharing GPS appear here and on your map — offline devices are hidden automatically.',
                   style: TextStyle(
                     fontSize: 13,
                     color: VanetColors.textMuted,
